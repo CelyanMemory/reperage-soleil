@@ -57,8 +57,8 @@ const hh=m=>m==null?'–':hm(m);
 
 /* visibilité prévue (météo allemande DWD, station la plus proche) */
 let V=null,vkey='';
-const vTxt=m=>m==null?'–':m<1e3?Math.round(m/50)*50+' m':f1(m/1e3)+' km';
-const vMot=m=>m<1e3?'brouillard':m<4e3?'faible':m<1e4?'moyenne':m<2e4?'bonne':'très bonne';
+const vTxt=m=>m==null?'–':m!==m?'< 1 km':m<1e3?Math.round(m/50)*50+' m':f1(m/1e3)+' km';
+const vMot=m=>m!==m||m<1e3?'brouillard':m<4e3?'faible':m<1e4?'moyenne':m<2e4?'bonne':'très bonne';
 async function loadV(){
   const k=S.lat.toFixed(2)+','+S.lng.toFixed(2);if(k===vkey&&V&&Date.now()-V.at<36e5)return;if(k!==vkey)V=null;vkey=k;if(!navigator.onLine)return;const[a,o]=k.split(',');V??={at:Date.now(),h:new Map(),load:1};
   try{const d=new Date().toISOString().slice(0,10),j=await getJSON(`https://api.brightsky.dev/weather?lat=${a}&lon=${o}&date=${d}&last_date=${addDays(d,11)}&max_dist=100000`);if(k!==vkey)return;
@@ -66,7 +66,7 @@ async function loadV(){
   }catch{if(k===vkey)V={at:Date.now()-33e5,h:new Map()}}
   wtxt='';dirty=true;
 }
-const visAt=t=>V?.h.get(Math.round(t/36e5));
+const visAt=t=>{const v=V?.h.get(Math.floor(t/36e5));return v&&v[0]>=1e3&&W?.l?.findLast(x=>x.t<=t)?.c[0]==='Brouillard'?[NaN,v[1]]:v}; /* brouillard annoncé sur place : moins de 1 km */
 const visLine=t=>{const v=visAt(t);return v?`<br>Visibilité ${vTxt(v[0])}, ${vMot(v[0])}`:V&&!V.load?'<br>Visibilité inconnue':''};
 const visNote=()=>{const v=visAt(now()),s=v&&V.src.find(x=>x.id===v[1]);return s?` Visibilité : prévision <a target="_blank" rel="noopener" href="https://brightsky.dev/">DWD</a> à ${esc(s.station_name.toLowerCase().replace(/(^|[ /-])./g,c=>c.toUpperCase()))}, à ${Math.round(s.distance/1e3)} km d’ici et ${Math.round(s.height)} m d’altitude. Sur place, le relief et la brume locale peuvent changer la vue.`:''};
 
