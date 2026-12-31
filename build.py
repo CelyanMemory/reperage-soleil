@@ -16,20 +16,21 @@ libs = '\n;'.join([
 ])
 css = re.sub(r'url\(images[^)]*\)', 'none', lire('node_modules/leaflet/dist/leaflet.css'))
 page = lire('src/index.html')
-for cle, val in (('LEAFLETCSS', css), ('STYLE', lire('src/style.css')), ('LIBS', libs), ('APP', lire('src/app.js').replace('/* ---------- démarrage', lire('src/plus.js') + lire('src/poses.js') + '\n/* ---------- démarrage', 1))):
+for cle, val in (('LEAFLETCSS', css), ('STYLE', lire('src/style.css')), ('LIBS', libs), ('APP', lire('src/app.js').replace('/* ---------- démarrage', lire('src/plus.js') + lire('src/poses.js') + lire('src/sync.js') + '\n/* ---------- démarrage', 1))):
     assert page.count('/*' + cle + '*/') == 1, cle
     page = page.replace('/*' + cle + '*/', val)
-# Accès : le secret ACCES contient l'identifiant (1re ligne) et le mot de passe (2e ligne) ; la page est alors chiffrée
+# Accès : le secret ACCES contient l'identifiant, le mot de passe et la clé d'accès aux données (une ligne chacun) ; la page est alors chiffrée
 acces = [l.strip() for l in os.environ.get('ACCES', '').splitlines() if l.strip()]
 if acces:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    assert len(acces) == 2, 'ACCES : une ligne identifiant, une ligne mot de passe'
+    assert len(acces) == 3 and acces[2].startswith('github_pat_'), 'ACCES : identifiant, mot de passe, clé github_pat_'
     assert len(acces[1]) >= 12, 'ACCES : mot de passe de 12 caractères au moins'
     cle = hashlib.pbkdf2_hmac('sha256', (acces[0].lower() + '\n' + acces[1]).encode(), b'reperage-soleil/CelyanMemory', 600000)
+    page = page.replace('/*JETON*/', acces[2])
     iv = os.urandom(12)
     b64 = lambda x: base64.b64encode(x).decode()
     page = lire('src/porte.html').replace('/*IV*/', b64(iv)).replace('/*DONNEES*/', b64(AESGCM(cle).encrypt(iv, page.encode(), None)))
-ecrire('index.html', page)
+ecrire('index.html', page.replace('/*JETON*/', ''))
 
 ecrire('manifest.webmanifest', json.dumps({
     'name': 'Repérage soleil', 'short_name': 'Repérage', 'lang': 'fr',
