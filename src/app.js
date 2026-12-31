@@ -443,18 +443,18 @@ $('df').onsubmit=e=>{
   const[h,m]=$('fh').value.split(':');const v={name,type:ftype,date:$('fd').value,min:+h*60+ +m,note:$('fo').value.trim(),dur:fdur,plan:readPlan(),u:Date.now(),nd:0};if(ftrk)v.trk=ftrk;
   if(edit)Object.assign(edit,v);else{edit={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),lat:S.lat,lng:S.lng,...v};places.push(edit)}
   if(edit.lat===S.lat&&edit.lng===S.lng){S.name=name;cur=edit.id;S.date=edit.date;S.min=edit.min;$('bsave').textContent='Modifier'}
-  savePlaces();saveView();list();drawPois();drawTrk();dirty=true;$('dlg').close();toast(`« ${name} » est enregistré.`);
+  S.filter=ftype;savePlaces();saveView();list();drawPois();drawTrk();dirty=true;$('dlg').close();toast(`« ${name} » est enregistré.`);
 };
 const frd=(d,m)=>new Date(d+'T00:00Z').toLocaleDateString('fr-FR',{timeZone:'UTC',weekday:'short',day:'numeric',month:'long',year:'numeric'})+' à '+hm(m);
 function drawPois(){
   poiLayer.clearLayers();
-  for(const p of places){if(p.id===cur||(S.filter&&p.type!==S.filter))continue;
+  for(const p of places){if(p.id===cur)continue;
     L.marker([p.lat,p.lng],{icon:pinIcon(COL[p.type]),alt:p.name}).bindTooltip(esc(p.name),{direction:'top',offset:[0,-26]}).on('click',()=>go(p)).addTo(poiLayer)}
 }
 function go(p){setPlay();if(!p.nd){S.date=p.date;S.min=p.min}setPoint(p.lat,p.lng,p.name,p.id);if(p.trk&&trkL.getLayers().length)map.fitBounds(trkL.getBounds(),{padding:[30,30]});else map.setView([p.lat,p.lng],Math.max(17,map.getZoom()));$('list').classList.remove('open');dirty=true}
 function list(){
-  seg($('flt'),'f',S.filter);const td=wall(Date.now(),S.tz).date;
-  const l=places.filter(p=>!S.filter||p.type===S.filter).sort((a,b)=>{const x=a.date<td,y=b.date<td;return x-y||(x?-1:1)*((a.date+hm(a.min)).localeCompare(b.date+hm(b.min)))});
+  const ft=S.filter||(places.length&&!places.some(p=>p.type==='pro')?'perso':'pro');$('flt').querySelectorAll('button').forEach(b=>b.textContent=(b.dataset.f==='pro'?'Pro ':'Perso ')+places.filter(p=>p.type===b.dataset.f).length);seg($('flt'),'f',ft);const td=wall(Date.now(),S.tz).date;
+  const l=places.filter(p=>p.type===ft).sort((a,b)=>{const x=a.date<td,y=b.date<td;return x-y||(x?-1:1)*((a.date+hm(a.min)).localeCompare(b.date+hm(b.min)))});
   $('items').innerHTML=l.map(p=>`<div class="it" data-id="${esc(p.id)}"><button class="go"><span class="dot" style="background:${COL[p.type]}"></span><strong>${esc(p.name)}</strong><br><span class="mut">${p.type==='pro'?'Pro':'Perso'}, ${p.nd?'date à choisir':esc(frd(p.date,p.min))+(p.dur?'–'+hm((p.min+p.dur)%1440):'')+(p.date<td?' (passé)':'')}</span>${p.trk?`<br><span>${esc(trkTxt(p.trk))}</span>`:''}${p.note?`<p>${esc(p.note)}</p>`:''}${p.plan?.length?`<ul>${p.plan.map(x=>`<li><b>${hm(x.min)}</b> ${esc(x.t)} <small>${light(p,x.min)}</small></li>`).join('')}</ul>`:''}</button><div class="acts">${kom(p)?`<a class="ag" target="_blank" rel="noopener" href="${kom(p)}">Ouvrir dans Komoot</a>`:''}<button class="ag cal">Ajouter à mon agenda</button><a target="_blank" rel="noopener" href="${waze(p.lat,p.lng)}">${p.trk?'Aller au départ (Waze)':'Naviguer (Waze)'}</a><button class="mp">Voir sur la carte</button><button class="ed">Modifier</button><button class="of">${off[p.id]?'Carte téléchargée':'Télécharger la carte'}</button><button class="rm">Supprimer</button></div></div>`).join('')||`<p class="mut">${places.length?'Aucun lieu dans cette catégorie.':'Touchez la carte ou cherchez un endroit, puis « Enregistrer ». Le lieu apparaîtra ici avec sa date, son heure et sa note.'}</p>`;
 }
 $('items').onclick=e=>{
