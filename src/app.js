@@ -38,7 +38,7 @@ const map=L.map('map',{zoomControl:false,maxZoom:20,zoomSnap:.5}).setView([S.lat
 map.attributionControl.setPrefix(false);
 const ign=(l,f,mx)=>L.tileLayer(`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&TILEMATRIXSET=PM&LAYER=${l}&FORMAT=${f}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`,{maxZoom:20,maxNativeZoom:mx,attribution:'© IGN'});
 const FILE=location.protocol==='file:',ref={referrerPolicy:'strict-origin-when-cross-origin'},OSM='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-const planIgn=()=>ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2','image/png',19),ortho=()=>ign('ORTHOIMAGERY.ORTHOPHOTOS','image/jpeg',19);
+const planIgn=(m=19)=>ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2','image/png',m),ortho=()=>ign('ORTHOIMAGERY.ORTHOPHOTOS','image/jpeg',19);
 const BASES={
   plan:['Plan',()=>[L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,...ref,attribution:OSM+', bâtiments IGN'})]],
   ign:['Plan IGN',()=>[planIgn()]],
@@ -49,7 +49,7 @@ if(FILE)delete BASES.plan; /* OpenStreetMap refuse les pages ouvertes depuis un 
 let baseL=[];
 function base(){
   if(!BASES[S.base])S.base=FILE?'ign':'plan';
-  baseL.forEach(l=>map.removeLayer(l));baseL=BASES[S.base][1]();baseL.forEach((l,i)=>l.setZIndex(i+1).addTo(map));
+  baseL.forEach(l=>map.removeLayer(l));baseL=navigator.onLine?BASES[S.base][1]():[planIgn(16)];baseL.forEach((l,i)=>l.setZIndex(i+1).addTo(map));
   $('bases').innerHTML=Object.entries(BASES).map(([k,b])=>`<button data-b="${k}" aria-pressed="${k===S.base}">${b[0]}</button>`).join('');
   $('kmon').checked=S.mon;$('ksh').checked=S.sh;
 }
@@ -75,10 +75,11 @@ const tx=lo=>Math.floor((lo+180)/360*2**ZB),ty=la=>Math.floor((1-Math.asinh(Math
 const tlo=x=>x/2**ZB*360-180,tla=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/2**ZB)))/D;
 const inFr=(la,lo)=>(la>41.2&&la<51.2&&lo>-5.3&&lo<9.7)||(la>14.2&&la<18.2&&lo>-63.3&&lo<-60.7)||(la>-21.5&&la<-20.7&&lo>55.1&&lo<55.9)||(la>2&&la<6&&lo>-54.7&&lo<-51.5);
 async function getJSON(u,o){const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);try{const r=await fetch(u,{...o,signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}}
+const bUrl=(x,y)=>`https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:batiment&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=5000&PROPERTYNAME=hauteur,geometrie&BBOX=${tla(y+1)},${tlo(x)},${tla(y)},${tlo(x+1)},urn:ogc:def:crs:EPSG::4326`;
 async function loadTile(x,y){
   const w=tlo(x),e=tlo(x+1),n=tla(y),s=tla(y+1);let out=[];
   if(inFr((n+s)/2,(w+e)/2)){
-    const j=await getJSON(`https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:batiment&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=5000&PROPERTYNAME=hauteur,geometrie&BBOX=${s},${w},${n},${e},urn:ogc:def:crs:EPSG::4326`);
+    const j=await getJSON(bUrl(x,y));
     for(const f of j.features||[]){const g=f.geometry;if(!g)continue;
       for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates)out.push({id:f.id,h:f.properties.hauteur||5,rings:poly.map(r=>r.map(c=>[c[1],c[0]]))})}
   }
@@ -203,7 +204,7 @@ function render(){
   drawShadows(s);drawSun(s,T);band(T);
   const sh=s.alt>0&&shaded(s),L0=1.7/Math.tan(s.alt*D);
   const st=s.alt<-6?'Nuit':s.alt<-4?'Heure bleue':s.alt<0?'Heure dorée, soleil sous l’horizon':sh?'À l’ombre d’un bâtiment':s.alt<6?'Heure dorée, au soleil':'Au soleil';
-  $('pname').textContent=S.name||`${S.lat.toFixed(5)}, ${S.lng.toFixed(5)}`;$('state').textContent=st;
+  $('pname').textContent=S.name||`${S.lat.toFixed(5)}, ${S.lng.toFixed(5)}`;$('state').textContent=st;$('nav').href=waze(S.lat,S.lng);wx();
   const h=m=>m==null?'–':hm(m);
   $('facts').innerHTML=[['Lever',h(T.rise)],['Coucher',h(T.set)],['Hauteur',Math.round(s.alt)+'°'],['Direction',Math.round(s.az)+'° '+card(s.az)],['Doré matin',h(T.gC)==='–'?'–':'→ '+h(T.gC)],['Doré soir',h(T.gD)==='–'?'–':h(T.gD)+' →'],['Midi soleil',h(T.noon)],['Ombre 1m70',s.alt>0?(L0>99?'> 99 m':f1(L0)+' m'):'–']].map(([a,b])=>`<div><b>${b}</b>${a}</div>`).join('');
   const set=(e,v)=>{if(document.activeElement!==e&&e.value!==v)e.value=v};
@@ -242,8 +243,57 @@ $('bnow').onclick=()=>{setPlay();const w=wall(Date.now(),S.tz);S.date=w.date;S.m
 const mark=L.marker([S.lat,S.lng],{icon:pinIcon('#23264a'),draggable:true,zIndexOffset:1000,alt:'Point choisi'}).addTo(map);
 function setPoint(lat,lng,name,id){
   lng=L.Util.wrapNum(lng,[-180,180],true);S.lat=lat;S.lng=lng;S.name=name||'';cur=id||null;S.tz=tzOf(lat,lng);
-  mark.setLatLng([lat,lng]);$('bsave').textContent=cur?'Modifier':'Enregistrer';setNear();saveView();loadB();drawPois();
+  mark.setLatLng([lat,lng]);$('bsave').textContent=cur?'Modifier':'Enregistrer';setNear();saveView();loadB();drawPois();loadW();drawTrk();
 }
+/* ---------- randonnée (fichier GPX) ---------- */
+const trkL=L.featureGroup().addTo(map);
+const encP=l=>{let o='',a=0,b=0;const w=v=>{v=v<0?~(v<<1):v<<1;while(v>=32){o+=String.fromCharCode((32|v&31)+63);v>>=5}o+=String.fromCharCode(v+63)};for(const[x,y]of l){const p=Math.round(x*1e5),q=Math.round(y*1e5);w(p-a);w(q-b);a=p;b=q}return o};
+const decP=s=>{const l=[];let i=0,a=0,b=0;const r=()=>{let v=0,h=0,c;do{c=s.charCodeAt(i++)-63;v|=(c&31)<<h;h+=5}while(c>=32&&i<s.length);return v&1?~(v>>1):v>>1};while(i<s.length){a+=r();b+=r();if(Math.abs(a)<=9e6&&Math.abs(b)<=18e6)l.push([a/1e5,b/1e5])}return l};
+const thin=(l,n)=>{let t=1,r=l;const P=l.map(p=>map.project(p,18));P.forEach((p,i)=>p.i=i);while(r.length>n){r=L.LineUtil.simplify(P,t).map(p=>l[p.i]);t*=1.5}return r};
+const hd=m=>`${m/60|0} h ${pad(m%60)}`,trkTxt=t=>`${f1(t.km)} km, montée ${t.up} m, environ ${hd(t.dur)} de marche`;
+function drawTrk(){
+  trkL.clearLayers();const t=places.find(p=>p.id===cur)?.trk;if(!t)return;const l=decP(t.l);if(l.length<2)return;
+  L.polyline(l,{color:'#fff',weight:8,interactive:false}).addTo(trkL);L.polyline(l,{color:'#c2185b',weight:4,interactive:false}).addTo(trkL);
+  L.circleMarker(l.at(-1),{radius:7,color:'#fff',weight:3,fillColor:'#c2185b',fillOpacity:1,interactive:false}).addTo(trkL);
+}
+$('bgpx').onclick=()=>$('fgpx').click();
+$('fgpx').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const x=new DOMParser().parseFromString(await f.text(),'text/xml'),T=n=>[...x.getElementsByTagNameNS('*',n)];
+    let q=T('trkpt');if(q.length<2)q=T('rtept');
+    const l=q.map(p=>[+p.getAttribute('lat'),+p.getAttribute('lon'),parseFloat(p.getElementsByTagNameNS('*','ele')[0]?.textContent)]).filter(p=>isFinite(p[0])&&isFinite(p[1])&&(p[0]||p[1]));
+    if(l.length<2)throw 0;
+    let d=0,up=0,ref=l[0][2];for(let i=1;i<l.length;i++){d+=map.distance(l[i-1],l[i]);const h=l[i][2];if(isFinite(h)){if(!isFinite(ref)||h<ref)ref=h;else if(h-ref>=5){up+=h-ref;ref=h}}}
+    const km=d/1000,a=km/4*60,b=up/300*60; /* marche : 4 km/h et 300 m de montée par heure */
+    const t={l:encP(thin(l.map(p=>[p[0],p[1]]),400)),km:+km.toFixed(1),up:Math.round(up),dur:Math.round((Math.max(a,b)+Math.min(a,b)/2)/5)*5||5};
+    const nm=T('name').map(n=>n.textContent.trim()).find(Boolean)||f.name.replace(/\.gpx$/i,'');
+    home(false);$('list').classList.remove('open');setPoint(l[0][0],l[0][1],nm.slice(0,80));map.fitBounds(L.latLngBounds(l),{padding:[30,30]});openForm(null,t);
+  }catch{toast('Fichier illisible. Choisissez le fichier GPX exporté depuis Komoot.')}
+};
+/* ---------- carte hors connexion (Plan IGN) ---------- */
+let off=store.get('rs.off',{}),offBusy=false;const CARTES='reperage-cartes';
+async function saveMap(p){
+  if(offBusy)return toast('Un téléchargement est déjà en cours.');
+  if(!inFr(p.lat,p.lng))return toast('La carte hors connexion couvre seulement la France.');
+  if(!navigator.onLine)return toast('Connectez-vous à Internet pour télécharger la carte.');
+  if(!window.caches||!navigator.serviceWorker?.controller)return toast('Rechargez la page, puis réessayez.');
+  offBusy=true;const u=new Set(),X=(o,z)=>(o+180)/360*2**z,Y=(a,z)=>(1-Math.asinh(Math.tan(a*D))/Math.PI)/2*2**z,lay=planIgn();
+  const add=(a,o,z,r)=>{const x=X(o,z),y=Y(a,z);for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++)for(let j=Math.floor(y-r);j<=Math.floor(y+r);j++)u.add(L.Util.template(lay._url,{x:i,y:j,z}))};
+  for(const[z,r]of[[10,1],[11,1],[12,1],[13,1.5],[14,2.5],[15,4],[16,6]])add(p.lat,p.lng,z,r);
+  const l=p.trk?decP(p.trk.l):[];
+  for(let i=1;i<l.length;i++){const n=Math.ceil(map.distance(l[i-1],l[i])/200)||1;for(let k=0;k<=n;k++)for(const z of[13,14,15,16])add(l[i-1][0]+(l[i][0]-l[i-1][0])*k/n,l[i-1][1]+(l[i][1]-l[i-1][1])*k/n,z,.8)}
+  for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)u.add(bUrl(tx(p.lng)+i,ty(p.lat)+j));
+  const q=[...u].slice(0,2500),N=q.length;let ok=0,n=0,sz=0;
+  try{const c=await caches.open(CARTES);
+    await Promise.all(Array.from({length:6},async()=>{for(let v;v=q.pop();){try{let r=await c.match(v,{ignoreVary:true});if(!r){r=await fetch(v);if(!r.ok)throw 0;const b=await r.blob();sz+=b.size;await c.put(v,new Response(b,{headers:{'content-type':b.type,'access-control-allow-origin':'*'}}))}ok++}catch{}
+      if(++n%10===0)toast(`Téléchargement de la carte : ${Math.round(n/N*100)} %`)}}));
+  }catch{}
+  offBusy=false;
+  if(ok<N*.95)return toast('Carte incomplète. Vérifiez la connexion ou l’espace libre, puis recommencez.');
+  off[p.id]=1;store.set('rs.off',off);list();toast(`Carte de « ${p.name} » enregistrée (${Math.max(1,Math.round(sz/1e6))} Mo). Elle s’ouvre sans connexion.`);
+}
+for(const e of['online','offline'])addEventListener(e,()=>{base();wkey='';loadW();loadB()});
 map.on('click',e=>{$('res').hidden=true;$('q').blur();setPoint(e.latlng.lat,e.latlng.lng)});
 mark.on('dragend',()=>{const p=mark.getLatLng();setPoint(p.lat,p.lng)});
 let mt;map.on('moveend zoomend resize',()=>{place();chip();clearTimeout(mt);mt=setTimeout(()=>{loadB();loadM();saveView()},300)});
@@ -288,6 +338,35 @@ $('bgps').onclick=()=>{
   navigator.geolocation.getCurrentPosition(p=>{toast();const{latitude:a,longitude:o}=p.coords;setPoint(a,o,'Ma position');map.setView([a,o],17)},()=>toast('Position refusée ou introuvable. Autorisez la localisation dans les réglages du navigateur.'),{enableHighAccuracy:true,timeout:15000});
 };
 
+/* ---------- météo du lieu (MET Norway) ---------- */
+let W=null,wkey='';
+const CIEL=c=>{c=(c||'').replace(/_.*/,'');const p=/light/.test(c)?' faible':/heavy/.test(c)?' forte':'';
+  return/thunder/.test(c)?['Orages','o']:/sleet/.test(c)?['Neige fondue','n']:/snow/.test(c)?['Neige'+p,'n']:/rain/.test(c)?[(/showers/.test(c)?'Averses':'Pluie'+p),'p']:({clearsky:['Dégagé','s'],fair:['Peu nuageux','v'],partlycloudy:['Partiellement nuageux','v'],cloudy:['Couvert','c'],fog:['Brouillard','b']})[c]||['–','c']};
+const NUA='<path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 11.500 3.300 3.300 0 0 0 7 18z"/>';
+const WI={s:'<circle cx="12" cy="12" r="4.500"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300 19 19M19 5l-1.700 1.700M6.700 17.300 5 19"/>',v:'<path d="M9 4.500V3M4 9H2.500M5 5 4 4"/><circle cx="9" cy="9" r="3"/><path d="M9 20h8.500a3.500 3.500 0 0 0 .3-7A5 5 0 0 0 8.500 14 3 3 0 0 0 9 20z"/>',c:NUA,p:NUA+'<path d="M9 20.500 8 23M14 20.500 13 23"/>',n:NUA+'<path d="M9 21.500h.01M13 22.500h.01M16 21h.01"/>',o:NUA+'<path d="m13 18-2.500 3H13l-2 2.500"/>',b:'<path d="M4 8h16M6 12h14M4 16h13"/>'};
+const wi=k=>`<svg class="i" viewBox="0 0 24 24">${WI[k]}</svg>`;
+async function loadW(){
+  const k=S.lat.toFixed(2)+','+S.lng.toFixed(2);if(k===wkey&&W&&Date.now()-W.at<36e5)return;
+  if(k!==wkey){W=null;dirty=true}wkey=k;const[a,o]=k.split(',');
+  try{const j=await getJSON(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${a}&lon=${o}`);if(k!==wkey)return;
+    W={at:Date.now(),l:j.properties.timeseries.map(x=>{const d=x.data.instant.details,n=x.data.next_1_hours||x.data.next_6_hours;return n&&{t:Date.parse(x.time),h:x.data.next_1_hours?1:6,c:CIEL(n.summary.symbol_code),T:Math.round(d.air_temperature),n:Math.round(d.cloud_area_fraction),v:Math.round(d.wind_speed*3.6),r:n.details?.precipitation_amount||0}}).filter(Boolean)}
+  }catch{if(k===wkey)W={at:0,l:[]}}
+  dirty=true;
+}
+let wtxt='';
+function wx(){
+  const T=now(),l=W?.l||[];let t;
+  if(!W)t='Météo…';else if(!l.length)t='Météo indisponible';
+  else{const end=l.at(-1),x=l.findLast(x=>x.t<=T)||(S.date===wall(l[0].t,S.tz).date?l[0]:null);
+    if(T>end.t+end.h*36e5)t='Météo : 9 jours à l’avance au plus';else if(!x)t='Météo : date passée';
+    else t=wi(x.c[1])+`<span><b>${x.T}° ${x.c[0]}</b>Nuages ${x.n} %, vent ${x.v} km/h</span>`}
+  const d=!$('wxd').hidden?l.filter(x=>wall(x.t,S.tz).date===S.date):null;
+  const full=t+(d?S.date+d.length+S.min:'');if(full===wtxt)return;wtxt=full;$('wx').innerHTML=t;
+  if(d)$('wxd').innerHTML=`<b>${esc(frd(S.date,0).replace(/ à .*/,''))}</b>`+(d.length?`<div>${d.map(x=>{const m=wall(x.t,S.tz).min;return`<button data-m="${m}" aria-pressed="${S.min>=m&&S.min<m+x.h*60}">${m/60|0} h${wi(x.c[1])}<b>${x.T}°</b><small>${x.r?x.r.toLocaleString('fr-FR')+' mm':x.n+' %'}</small></button>`}).join('')}</div><small>Nuages en %, pluie en mm. Prévisions : <a target="_blank" rel="noopener" href="https://api.met.no/doc/License">MET Norway, CC BY 4.0</a></small>`:'<small>Pas de prévision pour ce jour.</small>');
+}
+$('wx').onclick=()=>{if(W&&!W.l.length){wkey='';loadW()}$('wxd').hidden=!$('wxd').hidden;$('wx').setAttribute('aria-expanded',!$('wxd').hidden);wtxt='';dirty=true};
+$('wxd').onclick=e=>{const m=e.target.closest('button')?.dataset.m;if(m!=null){setPlay();S.min=+m;dirty=true}};
+
 /* ---------- recherche ---------- */
 let sn=0,st;
 async function search(enter){
@@ -314,24 +393,44 @@ $('q').oninput=()=>{clearTimeout(st);sn++;if(!$('q').value)$('res').hidden=true;
 $('sf').onsubmit=e=>{e.preventDefault();clearTimeout(st);search(true)};
 
 /* ---------- mes lieux ---------- */
-let edit=null,ftype='pro';
+let edit=null,ftype='pro',ftrk=null;
 const seg=(el,k,v)=>el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset[k]===v));
 const setT=t=>{ftype=t;seg($('ft'),'t',t)};
 $('ft').onclick=e=>{const t=e.target.dataset.t;if(t)setT(t)};
-function openForm(p){
-  edit=p;$('dt').textContent=p?'Modifier ce lieu':'Enregistrer ce lieu';
-  $('fn').value=p?p.name:S.name==='Ma position'?'':S.name;setT(p?.type||S.filter||'pro');
-  const same=p&&p.id===cur;$('fd').value=p&&!same?p.date:S.date;$('fh').value=hm(p&&!same?p.min:S.min);$('fo').value=p?.note||'';
+function openForm(p,trk){
+  edit=p;ftrk=trk||null;$('dt').textContent=p?'Modifier ce lieu':'Enregistrer ce lieu';
+  $('fn').value=p?p.name:S.name==='Ma position'?'':S.name;setT(p?.type||(trk?'perso':S.filter||'pro'));
+  const same=p&&p.id===cur;$('fd').value=p&&!same?p.date:S.date;$('fh').value=hm(p&&!same?p.min:S.min);$('fo').value=p?.note||'';setEnd(p?.dur||(trk?Math.min(1439,trk.dur):60));$('fpl').innerHTML='';for(const x of p?.plan||[])addStep(x.min,x.t);
   $('dlg').showModal();if(!p)$('fn').focus();
 }
 $('bsave').onclick=()=>{setPlay();openForm(places.find(p=>p.id===cur))};
 $('fc').onclick=()=>$('dlg').close();
+/* planning du shooting et Google Agenda */
+const tmin=v=>{const[h,m]=v.split(':');return+h*60+ +m};
+let fdur=60;
+const setEnd=d=>{fdur=d;$('fe').value=hm((tmin($('fh').value)+d)%1440)};
+$('fh').onchange=()=>{if($('fh').value)setEnd(fdur)};
+$('fe').onchange=()=>{if($('fe').value&&$('fh').value)fdur=(tmin($('fe').value)-tmin($('fh').value)+1440)%1440||60};
+function addStep(min,t){
+  const d=document.createElement('div');d.className='st';d.innerHTML='<input type="time" aria-label="Heure de l’étape" required><input maxlength="80" aria-label="Étape" placeholder="Ex. : photos de couple"><button type="button" aria-label="Retirer cette étape">×</button>';
+  const[a,b]=d.querySelectorAll('input');a.value=hm(min%1440);b.value=t;d.lastChild.onclick=()=>d.remove();$('fpl').append(d);return b;
+}
+$('fadd').onclick=()=>{const l=[...$('fpl').querySelectorAll('[type=time]')].pop();addStep(l?.value?tmin(l.value)+15:tmin($('fh').value||'12:00'),'').focus()};
+const readPlan=()=>[...$('fpl').children].map(d=>{const[a,b]=d.querySelectorAll('input');return{min:tmin(a.value||'00:00'),t:b.value.trim()}}).filter(x=>x.t).sort((a,b)=>a.min-b.min);
+const light=(p,m)=>{const a=sunAt(epoch(p.date,m,tzOf(p.lat,p.lng)),p.lat,p.lng).alt;return a<-6?'nuit':a<-4?'heure bleue':a<6?'heure dorée':'plein jour'};
+const lien=p=>'https://celyanmemory.github.io/reperage-soleil/#note='+enc({...p,note:(p.note||'').slice(0,400),trk:p.trk&&{...p.trk,l:encP(thin(decP(p.trk.l),120))}});
+const waze=(a,o)=>`https://www.waze.com/ul?ll=${a.toFixed(6)}%2C${o.toFixed(6)}&navigate=yes`;
+function agenda(p){ /* rendez-vous prérempli : il reste à toucher « Enregistrer » dans Google Agenda */
+  const f=n=>{const m=p.min+n,d=addDays(p.date,Math.floor(m/1440));return d.replace(/-/g,'')+'T'+hm(m%1440).replace(':','')+'00'};
+  const txt=['Ouvrir dans Repérage : '+lien(p),p.trk?'Randonnée : '+trkTxt(p.trk):'',(p.note||'').slice(0,1200),p.plan?.length?'Planning :\n'+p.plan.map(x=>`${hm(x.min)} ${x.t} (${light(p,x.min)})`).join('\n'):''].filter(Boolean).join('\n\n');
+  return'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:(p.trk?'Randonnée : ':p.type==='pro'?'Shooting : ':'Photo perso : ')+p.name,dates:f(0)+'/'+f(p.dur||60),ctz:tzOf(p.lat,p.lng),location:p.lat.toFixed(6)+','+p.lng.toFixed(6),details:txt});
+}
 $('df').onsubmit=e=>{
   e.preventDefault();const name=$('fn').value.trim();if(!name)return $('fn').focus();
-  const[h,m]=$('fh').value.split(':');const v={name,type:ftype,date:$('fd').value,min:+h*60+ +m,note:$('fo').value.trim(),u:Date.now()};
+  const[h,m]=$('fh').value.split(':');const v={name,type:ftype,date:$('fd').value,min:+h*60+ +m,note:$('fo').value.trim(),dur:fdur,plan:readPlan(),u:Date.now()};if(ftrk)v.trk=ftrk;
   if(edit)Object.assign(edit,v);else{edit={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),lat:S.lat,lng:S.lng,...v};places.push(edit)}
   if(edit.lat===S.lat&&edit.lng===S.lng){S.name=name;cur=edit.id;S.date=edit.date;S.min=edit.min;$('bsave').textContent='Modifier'}
-  savePlaces();saveView();list();drawPois();dirty=true;$('dlg').close();toast(`« ${name} » est enregistré.`);
+  savePlaces();saveView();list();drawPois();drawTrk();dirty=true;$('dlg').close();toast(`« ${name} » est enregistré.`);
 };
 const frd=(d,m)=>new Date(d+'T00:00Z').toLocaleDateString('fr-FR',{timeZone:'UTC',weekday:'short',day:'numeric',month:'long',year:'numeric'})+' à '+hm(m);
 function drawPois(){
@@ -339,17 +438,18 @@ function drawPois(){
   for(const p of places){if(p.id===cur||(S.filter&&p.type!==S.filter))continue;
     L.marker([p.lat,p.lng],{icon:pinIcon(COL[p.type]),alt:p.name}).bindTooltip(esc(p.name),{direction:'top',offset:[0,-26]}).on('click',()=>go(p)).addTo(poiLayer)}
 }
-function go(p){setPlay();S.date=p.date;S.min=p.min;setPoint(p.lat,p.lng,p.name,p.id);map.setView([p.lat,p.lng],Math.max(17,map.getZoom()));$('list').classList.remove('open');dirty=true}
+function go(p){setPlay();S.date=p.date;S.min=p.min;setPoint(p.lat,p.lng,p.name,p.id);if(p.trk&&trkL.getLayers().length)map.fitBounds(trkL.getBounds(),{padding:[30,30]});else map.setView([p.lat,p.lng],Math.max(17,map.getZoom()));$('list').classList.remove('open');dirty=true}
 function list(){
   seg($('flt'),'f',S.filter);const td=wall(Date.now(),S.tz).date;
   const l=places.filter(p=>!S.filter||p.type===S.filter).sort((a,b)=>{const x=a.date<td,y=b.date<td;return x-y||(x?-1:1)*((a.date+hm(a.min)).localeCompare(b.date+hm(b.min)))});
-  $('items').innerHTML=l.map(p=>`<div class="it" data-id="${esc(p.id)}"><button class="go"><span class="dot" style="background:${COL[p.type]}"></span><strong>${esc(p.name)}</strong><br><span class="mut">${p.type==='pro'?'Pro':'Perso'}, ${esc(frd(p.date,p.min))}${p.date<td?' (passé)':''}</span>${p.note?`<p>${esc(p.note)}</p>`:''}</button><div class="acts"><button class="ed">Modifier</button><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}">Itinéraire</a><button class="rm">Supprimer</button></div></div>`).join('')||`<p class="mut">${places.length?'Aucun lieu dans cette catégorie.':'Touchez la carte ou cherchez un endroit, puis « Enregistrer ». Le lieu apparaîtra ici avec sa date, son heure et sa note.'}</p>`;
+  $('items').innerHTML=l.map(p=>`<div class="it" data-id="${esc(p.id)}"><button class="go"><span class="dot" style="background:${COL[p.type]}"></span><strong>${esc(p.name)}</strong><br><span class="mut">${p.type==='pro'?'Pro':'Perso'}, ${esc(frd(p.date,p.min))}${p.dur?'–'+hm((p.min+p.dur)%1440):''}${p.date<td?' (passé)':''}</span>${p.trk?`<br><span>${esc(trkTxt(p.trk))}</span>`:''}${p.note?`<p>${esc(p.note)}</p>`:''}${p.plan?.length?`<ul>${p.plan.map(x=>`<li><b>${hm(x.min)}</b> ${esc(x.t)} <small>${light(p,x.min)}</small></li>`).join('')}</ul>`:''}</button><div class="acts"><a class="ag" target="_blank" rel="noopener" href="${esc(agenda(p))}">Google Agenda</a><a target="_blank" rel="noopener" href="${waze(p.lat,p.lng)}">Naviguer (Waze)</a><button class="ed">Modifier</button><button class="of">${off[p.id]?'Carte téléchargée':'Télécharger la carte'}</button><button class="rm">Supprimer</button></div></div>`).join('')||`<p class="mut">${places.length?'Aucun lieu dans cette catégorie.':'Touchez la carte ou cherchez un endroit, puis « Enregistrer ». Le lieu apparaîtra ici avec sa date, son heure et sa note.'}</p>`;
 }
 $('items').onclick=e=>{
   const id=e.target.closest('.it')?.dataset.id,p=places.find(x=>x.id===id);if(!p)return;
   if(e.target.closest('.go'))go(p);
   if(e.target.closest('.ed'))openForm(p);
-  if(e.target.closest('.rm')){places=places.filter(x=>x!==p);if(cur===id){cur=null;$('bsave').textContent='Enregistrer'}savePlaces();list();drawPois();toast(`« ${p.name} » supprimé.`,'Annuler',()=>{places.push(p);savePlaces();list();drawPois()})}
+  if(e.target.closest('.of'))saveMap(p);
+  if(e.target.closest('.rm')){places=places.filter(x=>x!==p);if(cur===id){cur=null;$('bsave').textContent='Enregistrer';drawTrk()}savePlaces();list();drawPois();toast(`« ${p.name} » supprimé.`,'Annuler',()=>{places.push(p);savePlaces();list();drawPois()})}
 };
 $('flt').onclick=e=>{const f=e.target.dataset.f;if(f!=null){S.filter=f;saveView();list();drawPois()}};
 $('bopen').onclick=()=>{list();$('list').classList.add('open')};$('bclose').onclick=()=>$('list').classList.remove('open');
@@ -358,7 +458,7 @@ $('bopen').onclick=()=>{list();$('list').classList.add('open')};$('bclose').oncl
 function home(o){
   $('home').hidden=!o;$('app').inert=o;if(!o)return;setPlay();
   const w=wall(Date.now(),S.tz),ms=Date.now(),t=SunCalc.getTimes(new Date(epoch(w.date,720,S.tz)),S.lat,S.lng),q=x=>isNaN(x)?'–':hm(wall(+x,S.tz).min);
-  $('hinfo').textContent=`Aujourd’hui${S.name&&S.name!=='Ma position'?', '+S.name:''} : soleil de ${q(t.sunrise)} à ${q(t.sunset)}`;
+  $('hinfo').textContent=`Aujourd’hui${S.name&&S.name!=='Ma position'?', '+S.name:''} : soleil de ${q(t.sunrise)} à ${q(t.sunset)}`+(navigator.onLine?'':'. Hors connexion : vos notes et les cartes téléchargées restent consultables.');
   const f=(ms-t.sunrise)/(t.sunset-t.sunrise),day=f>0&&f<1,a=Math.PI*(1-f),x=200+140*Math.cos(a),y=165-125*Math.sin(a);
   $('harc').innerHTML=`<path d="M60 165A140 125 0 0 1 340 165" fill="none" stroke="#ffb400" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round"/><path d="M0 166H400" stroke="#7f84b5" stroke-width="2"/>${day?`<path d="M200 165 ${200-(x-200)*.8} 192" stroke="#0e1030" stroke-width="9" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="17" fill="#ffb400"/>`:''}<circle cx="200" cy="138" r="7" fill="#fff"/><path d="M200 147v18" stroke="#fff" stroke-width="9" stroke-linecap="round"/>`;
   const n=places.length;$('hcount').textContent=n?`${n} lieu${n>1?'x':''} enregistré${n>1?'s':''}`:'Aucun lieu enregistré pour l’instant';
@@ -375,7 +475,8 @@ const dec=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(
 function merge(a){
   let n=0;if(!Array.isArray(a))throw 0;
   for(const p of a){if(!p||!isFinite(p.lat)||!isFinite(p.lng)||Math.abs(p.lat)>90||Math.abs(p.lng)>180||!p.name||!/^\d{4}-\d\d-\d\d$/.test(p.date))continue;
-    const c={id:String(p.id),name:String(p.name).slice(0,80),type:p.type==='perso'?'perso':'pro',note:String(p.note||'').slice(0,2000),lat:+p.lat,lng:+p.lng,date:p.date,min:Math.min(1439,Math.max(0,p.min|0)),u:+p.u||0};
+    const c={id:String(p.id),name:String(p.name).slice(0,80),type:p.type==='perso'?'perso':'pro',note:String(p.note||'').slice(0,2000),lat:+p.lat,lng:+p.lng,date:p.date,min:Math.min(1439,Math.max(0,p.min|0)),dur:Math.min(1440,Math.max(0,p.dur|0)),plan:(Array.isArray(p.plan)?p.plan:[]).slice(0,40).map(x=>({min:Math.min(1439,Math.max(0,x?.min|0)),t:String(x?.t||'').slice(0,80)})).filter(x=>x.t),u:+p.u||0};
+    const t=p.trk;if(t&&/^[?-~]{4,6000}$/.test(t.l))c.trk={l:t.l,km:+t.km||0,up:t.up|0,dur:Math.max(5,t.dur|0)};
     const i=places.findIndex(x=>x.id===c.id);if(i<0){places.push(c);n++}else if(places[i].u<c.u){places[i]=c;n++}}
   savePlaces();list();drawPois();toast(n?`${n} lieu${n>1?'x':''} ajouté${n>1?'s':''} ou mis à jour.`:'Tout était déjà à jour.');
 }
@@ -388,7 +489,15 @@ $('bshare').onclick=async()=>{
 $('bexp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(places,null,1)],{type:'application/json'}));a.download='mes-lieux-shooting.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 $('bimp').onclick=()=>$('fimp').click();
 $('fimp').onchange=async e=>{try{merge(JSON.parse(await e.target.files[0].text()))}catch{toast('Ce fichier n’est pas une sauvegarde de l’appli.')}e.target.value=''};
-function fromHash(){const m=location.hash.match(/^#lieux=(.+)/);if(!m)return;history.replaceState(null,'',location.pathname+location.search);try{merge(dec(m[1]));openNotes()}catch{toast('Lien incomplet : renvoyez-le depuis l’autre appareil.')}}
+function openLink(h){
+  const n=h.match(/#(note|lieux)=([\w-]+)/);if(!n)return false;
+  try{const x=dec(n[2]);if(n[1]==='lieux'){merge(x);openNotes();return true}
+    const o=places.find(p=>p.id===x.id);if(!o||(o.u<x.u&&x.note.length<400))merge([x]);
+    const p=places.find(p=>p.id===x.id);home(false);go(p)}catch{toast('Lien incomplet. Renvoyez-le depuis l’autre appareil.')}
+  return true;
+}
+function fromHash(){const h=location.hash;if(/^#(note|lieux)=/.test(h)){history.replaceState(null,'',location.pathname);openLink(h)}}
+$('bcol').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{}if(!openLink(t)){t=prompt('Collez ici le lien reçu :')||'';if(t&&!openLink(t))toast('Ce lien ne vient pas de l’appli.')}};
 addEventListener('hashchange',fromHash);
 let tt;function toast(m,b,f){const t=$('toast');clearTimeout(tt);t.hidden=!m;if(!m)return;t.textContent='';const s=document.createElement('span');s.textContent=m;t.append(s);if(b){const x=document.createElement('button');x.textContent=b;x.onclick=()=>{f();toast()};t.append(x)}tt=setTimeout(()=>t.hidden=true,b?7000:4500)}
 
@@ -466,8 +575,9 @@ function arDraw(){
 
 /* ---------- démarrage ---------- */
 addEventListener('keydown',e=>{if(e.key==='Escape'){if(AR.on)arClose();$('list').classList.remove('open');$('res').hidden=true;layers(false)}});
-base();loadM();place();list();drawPois();chip();loadB();home(true);fromHash();requestAnimationFrame(loop);
+base();loadM();loadW();place();list();drawPois();drawTrk();chip();loadB();home(true);fromHash();requestAnimationFrame(loop);
+for(const k in off)if(!places.some(p=>p.id===k)){delete off[k];store.set('rs.off',off);if(!Object.keys(off).length)window.caches?.delete(CARTES)}
 navigator.storage?.persist?.().catch(()=>{});
-if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&/^https:|^http:\/\/localhost/.test(location.href))navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.__t={S,AR,projector,sunAt,epoch,wall,shaded,near:()=>near,onOri,setPoint};
 }
