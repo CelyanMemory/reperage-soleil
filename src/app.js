@@ -447,7 +447,7 @@ function list(){
 }
 $('items').onclick=e=>{
   const id=e.target.closest('.it')?.dataset.id,p=places.find(x=>x.id===id);if(!p)return;
-  if(e.target.closest('.go'))go(p);
+  if(e.target.closest('.go,.mp'))go(p);
   if(e.target.closest('.ed'))openForm(p);
   if(e.target.closest('.of'))saveMap(p);
   if(e.target.closest('.rm')){places=places.filter(x=>x!==p);if(cur===id){cur=null;$('bsave').textContent='Enregistrer';drawTrk()}savePlaces();list();drawPois();toast(`« ${p.name} » supprimé.`,'Annuler',()=>{places.push(p);savePlaces();list();drawPois()})}
