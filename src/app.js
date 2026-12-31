@@ -419,10 +419,11 @@ $('fadd').onclick=()=>{const l=[...$('fpl').querySelectorAll('[type=time]')].pop
 const readPlan=()=>[...$('fpl').children].map(d=>{const[a,b]=d.querySelectorAll('input');return{min:tmin(a.value||'00:00'),t:b.value.trim()}}).filter(x=>x.t).sort((a,b)=>a.min-b.min);
 const light=(p,m)=>{const a=sunAt(epoch(p.date,m,tzOf(p.lat,p.lng)),p.lat,p.lng).alt;return a<-6?'nuit':a<-4?'heure bleue':a<6?'heure dorée':'plein jour'};
 const lien=p=>'https://celyanmemory.github.io/reperage-soleil/#note='+enc({...p,note:(p.note||'').slice(0,400),trk:p.trk&&{...p.trk,l:encP(thin(decP(p.trk.l),120))}});
+const kom=p=>{const m=/^komoot(\d+)$/.exec(p.id);return m?'https://www.komoot.com/fr-fr/tour/'+m[1]:''};
 const waze=(a,o)=>`https://www.waze.com/ul?ll=${a.toFixed(6)}%2C${o.toFixed(6)}&navigate=yes`;
 function agenda(p){ /* rendez-vous prérempli : il reste à toucher « Enregistrer » dans Google Agenda */
   const f=n=>{const m=p.min+n,d=addDays(p.date,Math.floor(m/1440));return d.replace(/-/g,'')+'T'+hm(m%1440).replace(':','')+'00'};
-  const txt=['Ouvrir dans Repérage : '+lien(p),p.trk?'Randonnée : '+trkTxt(p.trk):'',(p.note||'').slice(0,1200),p.plan?.length?'Planning :\n'+p.plan.map(x=>`${hm(x.min)} ${x.t} (${light(p,x.min)})`).join('\n'):''].filter(Boolean).join('\n\n');
+  const txt=['Ouvrir dans Repérage : '+lien(p),kom(p)&&'Ouvrir dans Komoot : '+kom(p),(p.trk?'Aller au départ (Waze) : ':'Y aller (Waze) : ')+waze(p.lat,p.lng),p.trk?'Randonnée : '+trkTxt(p.trk):'',(p.note||'').slice(0,1200),p.plan?.length?'Planning :\n'+p.plan.map(x=>`${hm(x.min)} ${x.t} (${light(p,x.min)})`).join('\n'):''].filter(Boolean).join('\n\n');
   return'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:(p.trk?'Randonnée : ':p.type==='pro'?'Shooting : ':'Photo perso : ')+p.name,dates:f(0)+'/'+f(p.dur||60),ctz:tzOf(p.lat,p.lng),location:p.lat.toFixed(6)+','+p.lng.toFixed(6),details:txt});
 }
 $('df').onsubmit=e=>{
@@ -442,7 +443,7 @@ function go(p){setPlay();S.date=p.date;S.min=p.min;setPoint(p.lat,p.lng,p.name,p
 function list(){
   seg($('flt'),'f',S.filter);const td=wall(Date.now(),S.tz).date;
   const l=places.filter(p=>!S.filter||p.type===S.filter).sort((a,b)=>{const x=a.date<td,y=b.date<td;return x-y||(x?-1:1)*((a.date+hm(a.min)).localeCompare(b.date+hm(b.min)))});
-  $('items').innerHTML=l.map(p=>`<div class="it" data-id="${esc(p.id)}"><button class="go"><span class="dot" style="background:${COL[p.type]}"></span><strong>${esc(p.name)}</strong><br><span class="mut">${p.type==='pro'?'Pro':'Perso'}, ${esc(frd(p.date,p.min))}${p.dur?'–'+hm((p.min+p.dur)%1440):''}${p.date<td?' (passé)':''}</span>${p.trk?`<br><span>${esc(trkTxt(p.trk))}</span>`:''}${p.note?`<p>${esc(p.note)}</p>`:''}${p.plan?.length?`<ul>${p.plan.map(x=>`<li><b>${hm(x.min)}</b> ${esc(x.t)} <small>${light(p,x.min)}</small></li>`).join('')}</ul>`:''}</button><div class="acts"><a class="ag" target="_blank" rel="noopener" href="${esc(agenda(p))}">Google Agenda</a><a target="_blank" rel="noopener" href="${waze(p.lat,p.lng)}">Naviguer (Waze)</a><button class="ed">Modifier</button><button class="of">${off[p.id]?'Carte téléchargée':'Télécharger la carte'}</button><button class="rm">Supprimer</button></div></div>`).join('')||`<p class="mut">${places.length?'Aucun lieu dans cette catégorie.':'Touchez la carte ou cherchez un endroit, puis « Enregistrer ». Le lieu apparaîtra ici avec sa date, son heure et sa note.'}</p>`;
+  $('items').innerHTML=l.map(p=>`<div class="it" data-id="${esc(p.id)}"><button class="go"><span class="dot" style="background:${COL[p.type]}"></span><strong>${esc(p.name)}</strong><br><span class="mut">${p.type==='pro'?'Pro':'Perso'}, ${esc(frd(p.date,p.min))}${p.dur?'–'+hm((p.min+p.dur)%1440):''}${p.date<td?' (passé)':''}</span>${p.trk?`<br><span>${esc(trkTxt(p.trk))}</span>`:''}${p.note?`<p>${esc(p.note)}</p>`:''}${p.plan?.length?`<ul>${p.plan.map(x=>`<li><b>${hm(x.min)}</b> ${esc(x.t)} <small>${light(p,x.min)}</small></li>`).join('')}</ul>`:''}</button><div class="acts">${kom(p)?`<a class="ag" target="_blank" rel="noopener" href="${kom(p)}">Ouvrir dans Komoot</a>`:''}<a class="ag" target="_blank" rel="noopener" href="${esc(agenda(p))}">Google Agenda</a><a target="_blank" rel="noopener" href="${waze(p.lat,p.lng)}">${p.trk?'Aller au départ (Waze)':'Naviguer (Waze)'}</a><button class="mp">Voir sur la carte</button><button class="ed">Modifier</button><button class="of">${off[p.id]?'Carte téléchargée':'Télécharger la carte'}</button><button class="rm">Supprimer</button></div></div>`).join('')||`<p class="mut">${places.length?'Aucun lieu dans cette catégorie.':'Touchez la carte ou cherchez un endroit, puis « Enregistrer ». Le lieu apparaîtra ici avec sa date, son heure et sa note.'}</p>`;
 }
 $('items').onclick=e=>{
   const id=e.target.closest('.it')?.dataset.id,p=places.find(x=>x.id===id);if(!p)return;
@@ -474,11 +475,12 @@ const enc=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify
 const dec=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
 function merge(a){
   let n=0;if(!Array.isArray(a))throw 0;
-  for(const p of a){if(!p||!isFinite(p.lat)||!isFinite(p.lng)||Math.abs(p.lat)>90||Math.abs(p.lng)>180||!p.name||!/^\d{4}-\d\d-\d\d$/.test(p.date))continue;
+  for(const p of a){if(p?.x){const i=places.findIndex(y=>y.id===p.id);if(i>=0&&places[i].u<=p.u){places.splice(i,1);n++}continue} /* note retirée */
+    if(!p||!isFinite(p.lat)||!isFinite(p.lng)||Math.abs(p.lat)>90||Math.abs(p.lng)>180||!p.name||!/^\d{4}-\d\d-\d\d$/.test(p.date))continue;
     const c={id:String(p.id),name:String(p.name).slice(0,80),type:p.type==='perso'?'perso':'pro',note:String(p.note||'').slice(0,2000),lat:+p.lat,lng:+p.lng,date:p.date,min:Math.min(1439,Math.max(0,p.min|0)),dur:Math.min(1440,Math.max(0,p.dur|0)),plan:(Array.isArray(p.plan)?p.plan:[]).slice(0,40).map(x=>({min:Math.min(1439,Math.max(0,x?.min|0)),t:String(x?.t||'').slice(0,80)})).filter(x=>x.t),u:+p.u||0};
     const t=p.trk;if(t&&/^[?-~]{4,6000}$/.test(t.l))c.trk={l:t.l,km:+t.km||0,up:t.up|0,dur:Math.max(5,t.dur|0)};
     const i=places.findIndex(x=>x.id===c.id);if(i<0){places.push(c);n++}else if(places[i].u<c.u){places[i]=c;n++}}
-  savePlaces();list();drawPois();toast(n?`${n} lieu${n>1?'x':''} ajouté${n>1?'s':''} ou mis à jour.`:'Tout était déjà à jour.');
+  savePlaces();list();drawPois();toast(n?'Vos notes sont à jour.':'Tout était déjà à jour.');
 }
 $('bshare').onclick=async()=>{
   if(!places.length)return toast('Aucun lieu à envoyer.');
@@ -491,7 +493,7 @@ $('bimp').onclick=()=>$('fimp').click();
 $('fimp').onchange=async e=>{try{merge(JSON.parse(await e.target.files[0].text()))}catch{toast('Ce fichier n’est pas une sauvegarde de l’appli.')}e.target.value=''};
 function openLink(h){
   const n=h.match(/#(note|lieux)=([\w-]+)/);if(!n)return false;
-  try{const x=dec(n[2]);if(n[1]==='lieux'){merge(x);openNotes();return true}
+  try{const x=dec(n[2]);if(n[1]==='lieux'){const a=h.endsWith('.a'),k=n[2].slice(-60);if(!a||store.get('rs.lien','')!==k)merge(x);if(a)store.set('rs.lien',k);openNotes();return true} /* .a : bouton de la page perso, importé une seule fois */
     const o=places.find(p=>p.id===x.id);if(!o||(o.u<x.u&&x.note.length<400))merge([x]);
     const p=places.find(p=>p.id===x.id);home(false);go(p)}catch{toast('Lien incomplet. Renvoyez-le depuis l’autre appareil.')}
   return true;
