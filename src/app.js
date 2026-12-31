@@ -373,10 +373,16 @@ async function search(enter){
   const q=$('q').value.trim(),n=++sn,box=$('res');if(q.length<3){box.hidden=true;return}
   const m=q.match(/^(-?\d+(?:\.\d+)?)[,;\s]+(-?\d+(?:\.\d+)?)$/);
   if(m&&Math.abs(m[1])<=85&&Math.abs(m[2])<=180)return show([{t:q,s:'Coordonnées',lat:+m[1],lng:+m[2]}]);
+  return suite(q,n,enter);
+}
+function sources(q){ /* IGN et OpenStreetMap, au plus près de la carte */
   const c=map.getCenter(),e=encodeURIComponent(q);
   const ph=getJSON(`https://photon.komoot.io/api/?q=${e}&lang=fr&limit=7&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`).then(j=>j.features.map(f=>{const p=f.properties,a=[p.housenumber,p.street].filter(Boolean).join(' ');return{t:p.name||a||p.city,s:[p.name?a:'',p.city!==p.name?[p.postcode,p.city].filter(Boolean).join(' '):'',p.state,p.country].filter(Boolean).join(', '),lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]}}));
   const ig=getJSON(`https://data.geopf.fr/geocodage/search?q=${e}&index=address,poi&limit=5&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`).then(j=>j.features.filter(f=>f.properties.score>.6).map(f=>{const p=f.properties,o=x=>Array.isArray(x)?x[0]:x;return{t:p.toponym||o(p.name),s:[p._type==='poi'?o(p.category):o(p.postcode),o(p.city)].filter(Boolean).join(', '),sc:p.score,lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]}}));
-  let r=await Promise.allSettled([ig,ph]);if(n!==sn)return;
+  return[ig,ph];
+}
+async function suite(q,n,enter){
+  const e=encodeURIComponent(q);let r=await Promise.allSettled(sources(q));if(n!==sn)return;
   if(enter&&!r[1].value?.length){ /* secours, seulement à la validation */
     const nm=await Promise.allSettled([getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=fr&limit=6&q=${e}`).then(j=>j.map(x=>({t:x.name||x.display_name.split(',')[0],s:x.display_name.split(', ').slice(1).join(', '),lat:+x.lat,lng:+x.lon})))]);if(n!==sn)return;r=[nm[0],r[0]]}
   if(r.every(x=>x.status==='rejected'))return msg('Recherche indisponible. Vérifiez la connexion puis réessayez.');
@@ -400,7 +406,7 @@ $('ft').onclick=e=>{const t=e.target.dataset.t;if(t)setT(t)};
 function openForm(p,trk){
   edit=p;ftrk=trk||null;$('dt').textContent=p?'Modifier ce lieu':'Enregistrer ce lieu';
   $('fn').value=p?p.name:S.name==='Ma position'?'':S.name;setT(p?.type||(trk?'perso':S.filter||'pro'));
-  const same=p&&(p.nd||p.id===cur);$('fd').value=p&&!same?p.date:S.date;$('fh').value=hm(p&&!same?p.min:S.min);$('fo').value=p?.note||'';setEnd(p?.dur||(trk?Math.min(1439,trk.dur):60));$('fpl').innerHTML='';for(const x of p?.plan||[])addStep(x.min,x.t);
+  const same=p&&(p.nd||p.id===cur);$('fd').value=p&&!same?p.date:S.date;$('fh').value=hm(p&&!same?p.min:S.min);$('fo').value=p?.note||'';setEnd(p?.dur||(trk?Math.min(1439,trk.dur):60));$('fpl').innerHTML='';for(const x of p?.plan||[])addStep(x.min,x.t);$('fli').innerHTML='';for(const x of p?.li||[])addLieu(x);
   $('dlg').showModal();if(!p)$('fn').focus();
 }
 $('bsave').onclick=()=>{setPlay();openForm(places.find(p=>p.id===cur))};
@@ -417,13 +423,34 @@ function addStep(min,t){
 }
 $('fadd').onclick=()=>{const l=[...$('fpl').querySelectorAll('[type=time]')].pop();addStep(l?.value?tmin(l.value)+15:tmin($('fh').value||'12:00'),'').focus()};
 const readPlan=()=>[...$('fpl').children].map(d=>{const[a,b]=d.querySelectorAll('input');return{min:tmin(a.value||'00:00'),t:b.value.trim()}}).filter(x=>x.t).sort((a,b)=>a.min-b.min);
+/* lieux de la journée : chacun a son bouton « Y aller » */
+{const st=document.createElement('style');st.textContent='#fli{display:grid;gap:14px}.fl{display:grid;grid-template-columns:1fr 44px;gap:6px}.fl>button{padding:0;font-size:22px}.fl .fr{grid-column:1/-1;display:grid;gap:4px}.fl .fr:empty{display:none}.fl .fr button{text-align:left;padding:8px 12px;line-height:1.3}.fl .fa{grid-column:1/-1}.li{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}.lis{margin:10px 0}.li span{flex:1;overflow-wrap:anywhere;line-height:1.25}.li small{display:block;color:var(--mut)}.li a{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--btn);color:var(--btnt);font-weight:650;font-size:15px;text-decoration:none}#hplein{display:none}.plein #hplein{display:block;position:absolute;z-index:6;left:10px;top:calc(10px + env(safe-area-inset-top));width:50px;height:50px;padding:14px;background:var(--bg);box-shadow:0 2px 10px #0004}#app.plein #wxb{left:70px}';document.head.append(st);
+$('mapbox').insertAdjacentHTML('beforeend','<button id="hplein" class="gohome" aria-label="Accueil">'+document.querySelector('.gohome').innerHTML+'</button>'); /* accueil depuis le plein écran */
+$('fadd').parentElement.insertAdjacentHTML('beforebegin','<div class="pl"><span class="mut">Lieux où aller</span><div id="fli"></div><button type="button" id="fladd">Ajouter un lieu</button></div>')}
+function addLieu(x){
+  const d=document.createElement('div');d.className='fl';d.innerHTML='<input maxlength="60" aria-label="Nom du lieu à rejoindre" placeholder="Ex. : réception"><button type="button" aria-label="Retirer ce lieu">×</button><input class="fa" maxlength="120" autocomplete="off" aria-label="Adresse du lieu à rejoindre" placeholder="Chercher l’adresse"><div class="fr"></div>';
+  const[a,b]=d.querySelectorAll('input'),r=d.querySelector('.fr');let t,n=0;
+  if(x){d.P={a:x.a||'',lat:x.lat,lng:x.lng};a.value=x.n;b.value=x.a||x.lat+', '+x.lng}
+  const go=async()=>{const q=b.value.trim(),k=++n;if(q.length<3)return r.innerHTML='';
+    const m=q.match(/^(-?\d+(?:\.\d+)?)[,;\s]+(-?\d+(?:\.\d+)?)$/);let l;
+    if(m&&Math.abs(m[1])<=85&&Math.abs(m[2])<=180)l=[{t:q,s:'Coordonnées',lat:+m[1],lng:+m[2]}];
+    else{const v=(await Promise.allSettled(sources(q))).reverse();if(k!==n)return;const vu=new Set();l=v.flatMap(y=>y.value||[]).filter(y=>{const c=y.t+y.lat.toFixed(3)+y.lng.toFixed(3);return!vu.has(c)&&vu.add(c)}).slice(0,6)}
+    r.innerHTML=l.map((y,i)=>`<button type="button" data-i="${i}">${esc(y.t)}<br><small>${esc(y.s)}</small></button>`).join('')||'<small class="mut">Aucun lieu trouvé. Ajoutez le nom de la ville.</small>';
+    r.onclick=e=>{const y=l[e.target.closest('button')?.dataset.i];if(!y)return;const z=(y.s==='Coordonnées'?y.t:y.t+(y.s?', '+y.s:'')).slice(0,120);d.P={a:z,lat:y.lat,lng:y.lng};b.value=z;b.setCustomValidity('');r.innerHTML='';if(!a.value)a.value=y.t.slice(0,60)}};
+  b.oninput=()=>{d.P=null;b.setCustomValidity('');clearTimeout(t);t=setTimeout(go,400)};
+  b.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(t);go()}};
+  d.querySelector('button').onclick=()=>{n++;clearTimeout(t);d.remove()};$('fli').append(d);return a;
+}
+$('fladd').onclick=()=>addLieu().focus();
+$('df').querySelector('.main').addEventListener('click',()=>{for(const d of[...$('fli').children]){const[a,b]=d.querySelectorAll('input');if(!a.value.trim()&&!b.value.trim())d.remove();else b.setCustomValidity(d.P?'':'Choisissez l’adresse dans la liste proposée.')}});
+const readLieux=()=>[...$('fli').children].filter(d=>d.P).map(d=>({n:d.querySelector('input').value.trim()||d.P.a.slice(0,60),...d.P}));
 const light=(p,m)=>{const a=sunAt(epoch(p.date,m,tzOf(p.lat,p.lng)),p.lat,p.lng).alt;return a<-6?'nuit':a<-4?'heure bleue':a<6?'heure dorée':'plein jour'};
 const lien=p=>'https://celyanmemory.github.io/reperage-soleil/#note='+enc({...p,note:(p.note||'').slice(0,400),trk:p.trk&&{...p.trk,l:encP(thin(decP(p.trk.l),120))}});
 const kom=p=>{const m=/^komoot(\d+)$/.exec(p.id);return m?'https://www.komoot.com/fr-fr/tour/'+m[1]:''};
 const waze=(a,o)=>`https://www.waze.com/ul?ll=${a.toFixed(6)}%2C${o.toFixed(6)}&navigate=yes`;
 function agenda(p){ /* rendez-vous prérempli : il reste à toucher « Enregistrer » dans Google Agenda */
   const f=n=>{const m=p.min+n,d=addDays(p.date,Math.floor(m/1440));return d.replace(/-/g,'')+'T'+hm(m%1440).replace(':','')+'00'};
-  const txt=['Ouvrir dans Repérage : '+lien(p),kom(p)&&'Ouvrir dans Komoot : '+kom(p),(p.trk?'Aller au départ (Waze) : ':'Y aller (Waze) : ')+waze(p.lat,p.lng),p.trk?'Randonnée : '+trkTxt(p.trk):'',(p.note||'').slice(0,1200),p.plan?.length?'Planning :\n'+p.plan.map(x=>`${hm(x.min)} ${x.t} (${light(p,x.min)})`).join('\n'):''].filter(Boolean).join('\n\n');
+  const txt=['Ouvrir dans Repérage : '+lien(p),kom(p)&&'Ouvrir dans Komoot : '+kom(p),(p.trk?'Aller au départ (Waze) : ':'Y aller (Waze) : ')+waze(p.lat,p.lng),...(p.li||[]).map(x=>x.n+' (Waze) : '+waze(x.lat,x.lng)),p.trk?'Randonnée : '+trkTxt(p.trk):'',(p.note||'').slice(0,1200),p.plan?.length?'Planning :\n'+p.plan.map(x=>`${hm(x.min)} ${x.t} (${light(p,x.min)})`).join('\n'):''].filter(Boolean).join('\n\n');
   return'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:(p.trk?'Randonnée : ':p.type==='pro'?'Shooting : ':'Photo perso : ')+p.name,dates:f(0)+'/'+f(p.dur||60),ctz:tzOf(p.lat,p.lng),location:p.lat.toFixed(6)+','+p.lng.toFixed(6),details:txt});
 }
 function ics(p){ /* fichier d’agenda standard : le téléphone propose dans quel agenda l’enregistrer */
@@ -440,7 +467,7 @@ function askDate(p){ /* la date se choisit au moment d’ajouter à l’agenda *
 }
 $('df').onsubmit=e=>{
   e.preventDefault();const name=$('fn').value.trim();if(!name)return $('fn').focus();
-  const[h,m]=$('fh').value.split(':');const v={name,type:ftype,date:$('fd').value,min:+h*60+ +m,note:$('fo').value.trim(),dur:fdur,plan:readPlan(),u:Date.now(),nd:0};if(ftrk)v.trk=ftrk;
+  const[h,m]=$('fh').value.split(':');const v={name,type:ftype,date:$('fd').value,min:+h*60+ +m,note:$('fo').value.trim(),dur:fdur,plan:readPlan(),li:readLieux(),u:Date.now(),nd:0};if(ftrk)v.trk=ftrk;
   if(edit)Object.assign(edit,v);else{edit={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),lat:S.lat,lng:S.lng,...v};places.push(edit)}
   if(edit.lat===S.lat&&edit.lng===S.lng){S.name=name;cur=edit.id;S.date=edit.date;S.min=edit.min;$('bsave').textContent='Modifier'}
   S.filter=ftype;savePlaces();saveView();list();drawPois();drawTrk();dirty=true;$('dlg').close();toast(`« ${name} » est enregistré.`);
@@ -456,7 +483,7 @@ let ouv=null; /* note dépliée : une seule à la fois */
 function list(){
   const ft=S.filter||(places.length&&!places.some(p=>p.type==='pro')?'perso':'pro');$('flt').querySelectorAll('button').forEach(b=>b.textContent=(b.dataset.f==='pro'?'Pro ':'Perso ')+places.filter(p=>p.type===b.dataset.f).length);seg($('flt'),'f',ft);const td=wall(Date.now(),S.tz).date;
   const l=places.filter(p=>p.type===ft).sort((a,b)=>{const x=a.date<td,y=b.date<td;return x-y||(x?-1:1)*((a.date+hm(a.min)).localeCompare(b.date+hm(b.min)))});
-  $('items').innerHTML=l.map(p=>`<div class="it" data-id="${esc(p.id)}"><button class="go" aria-expanded="${ouv===p.id}"><span class="dot" style="background:${COL[p.type]}"></span><strong>${esc(p.name)}</strong></button><div class="det"${ouv===p.id?'':' hidden'}><span class="mut">${p.type==='pro'?'Pro':'Perso'}, ${p.nd?'date à choisir':esc(frd(p.date,p.min))+(p.dur?'–'+hm((p.min+p.dur)%1440):'')+(p.date<td?' (passé)':'')}</span>${p.trk?`<br><span>${esc(trkTxt(p.trk))}</span>`:''}${p.note?`<p>${esc(p.note)}</p>`:''}${p.plan?.length?`<ul>${p.plan.map(x=>`<li><b>${hm(x.min)}</b> ${esc(x.t)} <small>${light(p,x.min)}</small></li>`).join('')}</ul>`:''}<div class="acts">${kom(p)?`<a class="ag" target="_blank" rel="noopener" href="${kom(p)}">Ouvrir dans Komoot</a>`:''}<button class="ag cal">Ajouter à mon agenda</button><a target="_blank" rel="noopener" href="${waze(p.lat,p.lng)}">${p.trk?'Aller au départ (Waze)':'Naviguer (Waze)'}</a><button class="mp">Voir sur la carte</button><button class="ed">Modifier</button><button class="of">${off[p.id]?'Carte téléchargée':'Télécharger la carte'}</button><button class="rm">Supprimer</button></div></div></div>`).join('')||`<p class="mut">${places.length?'Aucun lieu dans cette catégorie.':'Touchez la carte ou cherchez un endroit, puis « Enregistrer ». Le lieu apparaîtra ici avec sa date, son heure et sa note.'}</p>`;
+  $('items').innerHTML=l.map(p=>`<div class="it" data-id="${esc(p.id)}"><button class="go" aria-expanded="${ouv===p.id}"><span class="dot" style="background:${COL[p.type]}"></span><strong>${esc(p.name)}</strong></button><div class="det"${ouv===p.id?'':' hidden'}><span class="mut">${p.type==='pro'?'Pro':'Perso'}, ${p.nd?'date à choisir':esc(frd(p.date,p.min))+(p.dur?'–'+hm((p.min+p.dur)%1440):'')+(p.date<td?' (passé)':'')}</span>${p.trk?`<br><span>${esc(trkTxt(p.trk))}</span>`:''}${p.note?`<p>${esc(p.note)}</p>`:''}${p.li?.length?`<div class="lis">${p.li.map(x=>`<div class="li"><span><b>${esc(x.n)}</b>${x.a&&!/^[-\d., ]+$/.test(x.a)?`<small>${esc(x.a)}</small>`:''}</span><a target="_blank" rel="noopener" href="${waze(x.lat,x.lng)}" aria-label="Y aller : ${esc(x.n)}">Y aller</a></div>`).join('')}</div>`:''}${p.plan?.length?`<ul>${p.plan.map(x=>`<li><b>${hm(x.min)}</b> ${esc(x.t)} <small>${light(p,x.min)}</small></li>`).join('')}</ul>`:''}<div class="acts">${kom(p)?`<a class="ag" target="_blank" rel="noopener" href="${kom(p)}">Ouvrir dans Komoot</a>`:''}<button class="ag cal">Ajouter à mon agenda</button>${p.li?.some(x=>map.distance([x.lat,x.lng],[p.lat,p.lng])<150)?'':`<a target="_blank" rel="noopener" href="${waze(p.lat,p.lng)}">${p.trk?'Aller au départ (Waze)':'Naviguer (Waze)'}</a>`}<button class="mp">Voir sur la carte</button><button class="ed">Modifier</button><button class="of">${off[p.id]?'Carte téléchargée':'Télécharger la carte'}</button><button class="rm">Supprimer</button></div></div></div>`).join('')||`<p class="mut">${places.length?'Aucun lieu dans cette catégorie.':'Touchez la carte ou cherchez un endroit, puis « Enregistrer ». Le lieu apparaîtra ici avec sa date, son heure et sa note.'}</p>`;
 }
 $('items').onclick=e=>{
   const id=e.target.closest('.it')?.dataset.id,p=places.find(x=>x.id===id);if(!p)return;
@@ -482,7 +509,7 @@ function home(o){
 }
 const openNotes=()=>{home(false);list();$('list').classList.add('open')};
 $('gomap').onclick=()=>{home(false);$('list').classList.remove('open')};$('gonotes').onclick=openNotes;
-document.querySelectorAll('.gohome').forEach(b=>b.onclick=()=>home(true));
+document.querySelectorAll('.gohome').forEach(b=>b.onclick=()=>{if($('app').classList.contains('plein'))full(false);home(true)});
 
 /* transfert et sauvegarde */
 const enc=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -492,6 +519,7 @@ function merge(a){
   for(const p of a){if(p?.x){const i=places.findIndex(y=>y.id===p.id);if(i>=0&&places[i].u<=p.u){places.splice(i,1);n++}continue} /* note retirée */
     if(!p||!isFinite(p.lat)||!isFinite(p.lng)||Math.abs(p.lat)>90||Math.abs(p.lng)>180||!p.name||!/^\d{4}-\d\d-\d\d$/.test(p.date))continue;
     const c={id:String(p.id),name:String(p.name).slice(0,80),type:p.type==='perso'?'perso':'pro',note:String(p.note||'').slice(0,2000),lat:+p.lat,lng:+p.lng,date:p.date,min:Math.min(1439,Math.max(0,p.min|0)),dur:Math.min(1440,Math.max(0,p.dur|0)),plan:(Array.isArray(p.plan)?p.plan:[]).slice(0,40).map(x=>({min:Math.min(1439,Math.max(0,x?.min|0)),t:String(x?.t||'').slice(0,80)})).filter(x=>x.t),u:+p.u||0};if(p.nd)c.nd=1;
+    c.li=(Array.isArray(p.li)?p.li:[]).slice(0,20).filter(x=>x&&isFinite(x.lat)&&isFinite(x.lng)&&Math.abs(x.lat)<=90&&Math.abs(x.lng)<=180).map(x=>({n:String(x.n||'').slice(0,60),a:String(x.a||'').slice(0,120),lat:+x.lat,lng:+x.lng}));
     const t=p.trk;if(t&&/^[?-~]{4,6000}$/.test(t.l))c.trk={l:t.l,km:+t.km||0,up:t.up|0,dur:Math.max(5,t.dur|0)};
     const i=places.findIndex(x=>x.id===c.id);if(i<0){places.push(c);n++}else if(places[i].u<c.u){places[i]=c;n++}}
   savePlaces();list();drawPois();toast(n?'Vos notes sont à jour.':'Tout était déjà à jour.');
