@@ -505,7 +505,7 @@ $('bimp').onclick=()=>$('fimp').click();
 $('fimp').onchange=async e=>{try{merge(JSON.parse(await e.target.files[0].text()))}catch{toast('Ce fichier n’est pas une sauvegarde de l’appli.')}e.target.value=''};
 function openLink(h){
   const n=h.match(/#(note|lieux)=([\w-]+)/);if(!n)return false;
-  try{const x=dec(n[2]);if(n[1]==='lieux'){const a=h.endsWith('.a'),k=n[2].slice(-60);if(!a||store.get('rs.lien','')!==k)merge(x);if(a)store.set('rs.lien',k);openNotes();return true} /* .a : bouton de la page perso, importé une seule fois */
+  try{const x=dec(n[2]);if(n[1]==='lieux'){const a=h.endsWith('.a'),k=n[2].slice(-60);if(!a||store.get('rs.lien','')!==k)merge(x);if(a){store.set('rs.lien',k);$('list').classList.remove('open');home(true)}else openNotes();return true} /* .a : bouton de la page perso, importé une seule fois */
     const o=places.find(p=>p.id===x.id);if(!o||(o.u<x.u&&x.note.length<400))merge([x]);
     const p=places.find(p=>p.id===x.id);home(false);go(p)}catch{toast('Lien incomplet. Renvoyez-le depuis l’autre appareil.')}
   return true;
