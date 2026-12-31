@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Repérage soleil</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#23264a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Repérage">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<style>
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#23264a;color:#fff;font:16px/1.4 system-ui,sans-serif}
+form{width:min(360px,100% - 40px);display:grid;gap:14px;padding:24px 0}
+img{width:100%}h1{font-size:26px;margin:8px 0 0}
+label{display:grid;gap:6px;font-size:14px}
+input,button{font:inherit;font-size:17px;border:0;border-radius:14px;min-height:50px;padding:0 16px;box-sizing:border-box;width:100%}
+button{background:#ffb400;color:#1d2040;font-weight:700}button:disabled{opacity:.6}
+#voir{background:none;color:#fff;font-weight:400;font-size:14px;min-height:44px;text-decoration:underline}
+p{margin:0;min-height:22px;color:#ffd0a0}
+</style></head><body>
+<form id="f" hidden>
+<img src="logo.webp" alt="Célyan Memory Photography">
+<h1>Repérage soleil</h1>
+<label>Identifiant<input id="i" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+<label>Mot de passe<input id="m" name="password" type="password" autocomplete="current-password" required></label>
+<button id="ok">Entrer</button>
+<button type="button" id="voir">Afficher le mot de passe</button>
+<p id="e" role="alert"></p>
+</form>
+<script>
+(async()=>{
+const D='/*DONNEES*/',V='/*IV*/',C='rs.cle',$=x=>document.getElementById(x);
+const b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),t=s=>new TextEncoder().encode(s);
+const lire=()=>{try{return localStorage.getItem(C)}catch{return null}};
+const ouvrir=async brut=>{
+  const k=await crypto.subtle.importKey('raw',brut,'AES-GCM',false,['decrypt']);
+  const x=await crypto.subtle.decrypt({name:'AES-GCM',iv:b(V)},k,b(D));
+  return new TextDecoder().decode(x)};
+const montrer=h=>{document.open();document.write(h);document.close()};
+const c=lire();if(c)try{return montrer(await ouvrir(b(c)))}catch{try{localStorage.removeItem(C)}catch{}}
+$('f').hidden=false;
+$('voir').onclick=()=>{const o=$('m').type==='password';$('m').type=o?'text':'password';$('voir').textContent=o?'Masquer le mot de passe':'Afficher le mot de passe'};
+$('f').onsubmit=async e=>{e.preventDefault();$('ok').disabled=true;$('e').textContent='Vérification…';
+  try{
+    const p=await crypto.subtle.importKey('raw',t($('i').value.trim().toLowerCase()+'\n'+$('m').value.trim()),'PBKDF2',false,['deriveBits']);
+    const brut=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:t('reperage-soleil/CelyanMemory'),iterations:600000},p,256));
+    const h=await ouvrir(brut);try{localStorage.setItem(C,btoa(String.fromCharCode(...brut)))}catch{}
+    montrer(h);
+  }catch{$('ok').disabled=false;$('e').textContent='Identifiant ou mot de passe incorrect.'}
+};
+})();
+</script></body></html>
