@@ -19,8 +19,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm install --no-save --ignore-scripts leaflet@1.9.4 suncalc@1.9.0 tz-lookup@6.1.25
-      - run: pip install --user --break-system-packages pillow
+      - run: pip install --user --break-system-packages pillow cryptography
       - run: python3 build.py
+        env:
+          ACCES: ${{ secrets.ACCES }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
