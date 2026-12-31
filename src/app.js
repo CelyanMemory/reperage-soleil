@@ -201,7 +201,7 @@ function band(T){
 const f1=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:n<10?1:0});
 function render(){
   const T=getDay(),s=sunAt(now(),S.lat,S.lng);
-  drawShadows(s);drawSun(s,T);band(T);
+  drawShadows(s);if(astre==='lune')drawMoon();else{drawSun(s,T);band(T)}
   const sh=s.alt>0&&shaded(s),L0=1.7/Math.tan(s.alt*D);
   const st=s.alt<-6?'Nuit':s.alt<-4?'Heure bleue':s.alt<0?'Heure dorée, soleil sous l’horizon':sh?'À l’ombre d’un bâtiment':s.alt<6?'Heure dorée, au soleil':'Au soleil';
   $('pname').textContent=S.name||`${S.lat.toFixed(5)}, ${S.lng.toFixed(5)}`;$('state').textContent=st;$('nav').href=waze(S.lat,S.lng);wx();
@@ -211,7 +211,7 @@ function render(){
   $('rt').value=S.min;$('art').value=S.min;set($('tin'),hm(S.min));set($('din'),S.date);
   const y=+S.date.slice(0,4);$('rd').max=doy(y+'-12-31');$('rd').value=doy(S.date);
   $('rt').setAttribute('aria-valuetext',hm(S.min));
-  const my=Intl.DateTimeFormat().resolvedOptions().timeZone;$('tzl').textContent=S.tz===my?'':'heure locale du lieu';
+  const my=Intl.DateTimeFormat().resolvedOptions().timeZone;$('tzl').textContent=S.tz===my?'':'heure locale du lieu';plus(s,T);
 }
 let last=0,play=null;
 function loop(t){
@@ -359,10 +359,10 @@ function wx(){
   if(!W)t='Météo…';else if(!l.length)t='Météo indisponible';
   else{const end=l.at(-1),x=l.findLast(x=>x.t<=T)||(S.date===wall(l[0].t,S.tz).date?l[0]:null);
     if(T>end.t+end.h*36e5)t='Météo : 9 jours à l’avance au plus';else if(!x)t='Météo : date passée';
-    else t=wi(x.c[1])+`<span><b>${x.T}° ${x.c[0]}</b>Nuages ${x.n} %, vent ${x.v} km/h</span>`}
+    else t=wi(x.c[1])+`<span><b>${x.T}° ${x.c[0]}</b>Nuages ${x.n} %, vent ${x.v} km/h${visLine(T)}</span>`}
   const d=!$('wxd').hidden?l.filter(x=>wall(x.t,S.tz).date===S.date):null;
   const full=t+(d?S.date+d.length+S.min:'');if(full===wtxt)return;wtxt=full;$('wx').innerHTML=t;
-  if(d)$('wxd').innerHTML=`<b>${esc(frd(S.date,0).replace(/ à .*/,''))}</b>`+(d.length?`<div>${d.map(x=>{const m=wall(x.t,S.tz).min;return`<button data-m="${m}" aria-pressed="${S.min>=m&&S.min<m+x.h*60}">${m/60|0} h${wi(x.c[1])}<b>${x.T}°</b><small>${x.r?x.r.toLocaleString('fr-FR')+' mm':x.n+' %'}</small></button>`}).join('')}</div><small>Nuages en %, pluie en mm. Prévisions : <a target="_blank" rel="noopener" href="https://api.met.no/doc/License">MET Norway, CC BY 4.0</a></small>`:'<small>Pas de prévision pour ce jour.</small>');
+  if(d)$('wxd').innerHTML=`<b>${esc(frd(S.date,0).replace(/ à .*/,''))}</b>`+(d.length?`<div>${d.map(x=>{const m=wall(x.t,S.tz).min;return`<button data-m="${m}" aria-pressed="${S.min>=m&&S.min<m+x.h*60}">${m/60|0} h${wi(x.c[1])}<b>${x.T}°</b><small>${x.r?x.r.toLocaleString('fr-FR')+' mm':x.n+' %'}</small><small>${vTxt(visAt(x.t)?.[0])}</small></button>`}).join('')}</div><small>Nuages en %, pluie en mm, puis visibilité. Prévisions : <a target="_blank" rel="noopener" href="https://api.met.no/doc/License">MET Norway, CC BY 4.0</a>.${visNote()}</small>`:'<small>Pas de prévision pour ce jour.</small>');
 }
 $('wx').onclick=()=>{if(W&&!W.l.length){wkey='';loadW()}$('wxd').hidden=!$('wxd').hidden;$('wx').setAttribute('aria-expanded',!$('wxd').hidden);wtxt='';dirty=true};
 $('wxd').onclick=e=>{const m=e.target.closest('button')?.dataset.m;if(m!=null){setPlay();S.min=+m;dirty=true}};
@@ -567,7 +567,7 @@ function arPaths(la,lo){
 function arDraw(){
   const c=$('arc'),d=Math.min(2,devicePixelRatio||1),W=c.clientWidth,H=c.clientHeight;if(c.width!==Math.round(W*d)||c.height!==Math.round(H*d)){c.width=Math.round(W*d);c.height=Math.round(H*d)}
   const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
-  const[la,lo]=AR.pos||[S.lat,S.lng],s=sunAt(now(),la,lo);
+  const[la,lo]=AR.pos||[S.lat,S.lng],lu=astre==='lune',s=(lu?moonAt:sunAt)(now(),la,lo);
   $('arlab').textContent=`${frd(S.date,S.min)} · ${s.alt>0?'hauteur '+Math.round(s.alt)+'°':'sous l’horizon'}`;
   if(!AR.o||AR.off==null)return;
   const v=$('vid'),vw=v.videoWidth||W,vh=v.videoHeight||H,sc=Math.max(W/vw,H/vh),f=AR.f=Math.max(vw,vh)/2/Math.tan(33*D)*sc;
@@ -577,14 +577,14 @@ function arDraw(){
   const txt=(t,x,y)=>{g.lineWidth=4;g.strokeStyle='#0b0d20';g.strokeText(t,x,y);g.fillStyle='#fff';g.fillText(t,x,y)};
   const hz=[];for(let a=0;a<=360;a+=3)hz.push({az:a,alt:0});poly(hz,'#fff',2);
   for(let a=0;a<360;a+=15){const p=P(a,0);if(p.z>.15)txt(a%45?a+'°':card(a),p.x,p.y+16)}
-  const Q=arPaths(la,lo);poly(Q.jun,'#ff7a4d',2,[6,6]);poly(Q.dec,'#7fb2ff',2,[6,6]);
-  for(const[l,t]of[[Q.jun,'21 juin'],[Q.dec,'21 déc.']]){const n=l.reduce((a,b)=>b.alt>a.alt?b:a),p=P(n.az,n.alt);if(p.z>.15)txt(t,p.x,p.y-14)}
-  poly(Q.day,'#0b0d20',8);poly(Q.day,'#ffb400',5);
+  const Q=lu?{day:arMoon(la,lo)}:arPaths(la,lo);if(!lu){poly(Q.jun,'#ff7a4d',2,[6,6]);poly(Q.dec,'#7fb2ff',2,[6,6]);
+  for(const[l,t]of[[Q.jun,'21 juin'],[Q.dec,'21 déc.']]){const n=l.reduce((a,b)=>b.alt>a.alt?b:a),p=P(n.az,n.alt);if(p.z>.15)txt(t,p.x,p.y-14)}}
+  poly(Q.day,'#0b0d20',8);poly(Q.day,lu?'#cfd6ff':'#ffb400',5);
   for(const q of Q.day)if(q.m%60===0&&q.m<1440&&q.alt>0){const p=P(q.az,q.alt);if(p.z>.15){g.fillStyle='#fff';g.beginPath();g.arc(p.x,p.y,4,0,7);g.fill();txt(q.m/60+' h',p.x,p.y-16)}}
   const p=P(s.az,s.alt);
-  if(p.z>.15&&p.x>-20&&p.x<W+20&&p.y>-20&&p.y<H+20){g.fillStyle=s.alt>0?'#ffb400':'#8a8fb5';g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.arc(p.x,p.y,22,0,7);g.fill();g.stroke()}
+  if(p.z>.15&&p.x>-20&&p.x<W+20&&p.y>-20&&p.y<H+20){g.fillStyle=s.alt>0?lu?'#f4efdc':'#ffb400':'#8a8fb5';g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.arc(p.x,p.y,22,0,7);g.fill();g.stroke()}
   else{const n=Math.hypot(p.sx,p.sy)||1,r=Math.min(W,H)*.34,x=W/2+p.sx/n*r,y=H/2-p.sy/n*r,a=Math.atan2(-p.sy,p.sx);
-    g.save();g.translate(x,y);g.rotate(a);g.fillStyle='#ffb400';g.strokeStyle='#0b0d20';g.lineWidth=3;g.beginPath();g.moveTo(22,0);g.lineTo(-12,-16);g.lineTo(-12,16);g.closePath();g.stroke();g.fill();g.restore();txt('Soleil',x,y+(p.sy>0?34:-34))}
+    g.save();g.translate(x,y);g.rotate(a);g.fillStyle='#ffb400';g.strokeStyle='#0b0d20';g.lineWidth=3;g.beginPath();g.moveTo(22,0);g.lineTo(-12,-16);g.lineTo(-12,16);g.closePath();g.stroke();g.fill();g.restore();txt(lu?'Lune':'Soleil',x,y+(p.sy>0?34:-34))}
 }
 
 /* ---------- démarrage ---------- */
