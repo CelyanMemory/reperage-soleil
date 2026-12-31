@@ -16,7 +16,7 @@ libs = '\n;'.join([
 ])
 css = re.sub(r'url\(images[^)]*\)', 'none', lire('node_modules/leaflet/dist/leaflet.css'))
 page = lire('src/index.html')
-for cle, val in (('LEAFLETCSS', css), ('STYLE', lire('src/style.css')), ('LIBS', libs), ('APP', lire('src/app.js'))):
+for cle, val in (('LEAFLETCSS', css), ('STYLE', lire('src/style.css')), ('LIBS', libs), ('APP', lire('src/app.js').replace('/* ---------- démarrage', lire('src/plus.js') + '\n/* ---------- démarrage', 1))):
     assert page.count('/*' + cle + '*/') == 1, cle
     page = page.replace('/*' + cle + '*/', val)
 ecrire('index.html', page)
