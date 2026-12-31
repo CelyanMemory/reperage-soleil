@@ -1,6 +1,6 @@
 # Assemble l'appli (src/) en une seule page dans dist/
-import json, os, re
-from PIL import Image, ImageDraw
+import io, json, os, re, urllib.request
+from PIL import Image
 
 def lire(f):
     return open(f, encoding='utf8').read()
@@ -27,11 +27,12 @@ ecrire('manifest.webmanifest', json.dumps({
     'background_color': '#23264a', 'theme_color': '#23264a',
     'icons': [
         {'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'},
-        {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any maskable'}],
+        {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
+        {'src': 'icon-plein.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}],
 }, ensure_ascii=False))
 
 # Réseau d'abord, copie locale si hors ligne ; la carte n'est pas gardée
-ecrire('sw.js', '''const C='reperage-v1',F=['./','manifest.webmanifest','icon-192.png','icon-180.png','icon-512.png'];
+ecrire('sw.js', '''const C='reperage-v1',F=['./','manifest.webmanifest','icon-192.png','icon-180.png','icon-512.png','logo.webp'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>e.waitUntil(clients.claim()));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
@@ -39,13 +40,24 @@ const k=e.request.mode==='navigate'?'./':e.request;
 e.respondWith(fetch(e.request).then(r=>{if(r.ok){const x=r.clone();caches.open(C).then(c=>c.put(k,x))}return r}).catch(()=>caches.match(k)))});
 ''')
 
-im = Image.new('RGB', (1024, 1024), '#23264a')
-d = ImageDraw.Draw(im)
-d.polygon([(512, 640), (1024, 900), (1024, 1024), (400, 1024)], fill='#14173d')
-d.ellipse((300, 190, 724, 614), fill='#ffb400')
-d.rectangle((0, 640, 1024, 652), fill='#fff')
-d.polygon([(512, 860), (440, 690), (584, 690)], fill='#fff')
-d.ellipse((422, 590, 602, 770), fill='#fff')
-d.ellipse((474, 642, 550, 718), fill='#23264a')
-for s in (180, 192, 512):
-    im.resize((s, s), Image.LANCZOS).save(f'dist/icon-{s}.png')
+# Logo : pris sur le site de Célyan Memory Photography, sinon copie déjà en ligne
+LOGO = ['https://fotostudio-io.s3.amazonaws.com/editor_images/files/126402/email.png',
+        'https://celyanmemory.github.io/reperage-soleil/logo.png']
+logo = None
+for u in LOGO:
+    try:
+        logo = Image.open(io.BytesIO(urllib.request.urlopen(u, timeout=30).read())).convert('RGBA')
+        break
+    except Exception as e:
+        print('Logo indisponible :', u, e)
+assert logo, 'Aucun logo'
+logo.save('dist/logo.png', optimize=True)
+logo.resize((1000, round(logo.height * 1000 / logo.width)), Image.LANCZOS).save('dist/logo.webp', quality=90)
+rond = logo.crop((0, 0, logo.height, logo.height))  # l'emblème rond, à gauche
+rond = rond.crop(rond.getbbox())
+for nom, s, part in (('180', 180, .94), ('192', 192, .94), ('512', 512, .94), ('plein', 512, .78)):
+    fond = Image.new('RGBA', (s, s), '#23264a')
+    n = round(s * part)
+    r = rond.resize((n, n), Image.LANCZOS)
+    fond.alpha_composite(r, ((s - n) // 2, (s - n) // 2))
+    fond.convert('RGB').save(f'dist/icon-{nom}.png')
