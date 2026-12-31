@@ -36,7 +36,7 @@ const ouvrir=async brut=>{
   const k=await crypto.subtle.importKey('raw',brut,'AES-GCM',false,['decrypt']);
   const x=await crypto.subtle.decrypt({name:'AES-GCM',iv:b(V)},k,b(D));
   return new TextDecoder().decode(x)};
-const montrer=h=>{document.open();document.write(h);document.close()};
+const montrer=async h=>{if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r));await new Promise(r=>setTimeout(r));document.open();document.write(h);document.close()};
 const c=lire();if(c)try{return montrer(await ouvrir(b(c)))}catch{try{localStorage.removeItem(C)}catch{}}
 $('f').hidden=false;
 $('voir').onclick=()=>{const o=$('m').type==='password';$('m').type=o?'text':'password';$('voir').textContent=o?'Masquer le mot de passe':'Afficher le mot de passe'};
