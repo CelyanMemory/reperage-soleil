@@ -400,7 +400,7 @@ $('ft').onclick=e=>{const t=e.target.dataset.t;if(t)setT(t)};
 function openForm(p,trk){
   edit=p;ftrk=trk||null;$('dt').textContent=p?'Modifier ce lieu':'Enregistrer ce lieu';
   $('fn').value=p?p.name:S.name==='Ma position'?'':S.name;setT(p?.type||(trk?'perso':S.filter||'pro'));
-  const same=p&&p.id===cur;$('fd').value=p&&!same?p.date:S.date;$('fh').value=hm(p&&!same?p.min:S.min);$('fo').value=p?.note||'';setEnd(p?.dur||(trk?Math.min(1439,trk.dur):60));$('fpl').innerHTML='';for(const x of p?.plan||[])addStep(x.min,x.t);
+  const same=p&&(p.nd||p.id===cur);$('fd').value=p&&!same?p.date:S.date;$('fh').value=hm(p&&!same?p.min:S.min);$('fo').value=p?.note||'';setEnd(p?.dur||(trk?Math.min(1439,trk.dur):60));$('fpl').innerHTML='';for(const x of p?.plan||[])addStep(x.min,x.t);
   $('dlg').showModal();if(!p)$('fn').focus();
 }
 $('bsave').onclick=()=>{setPlay();openForm(places.find(p=>p.id===cur))};
@@ -426,9 +426,21 @@ function agenda(p){ /* rendez-vous prérempli : il reste à toucher « Enregistr
   const txt=['Ouvrir dans Repérage : '+lien(p),kom(p)&&'Ouvrir dans Komoot : '+kom(p),(p.trk?'Aller au départ (Waze) : ':'Y aller (Waze) : ')+waze(p.lat,p.lng),p.trk?'Randonnée : '+trkTxt(p.trk):'',(p.note||'').slice(0,1200),p.plan?.length?'Planning :\n'+p.plan.map(x=>`${hm(x.min)} ${x.t} (${light(p,x.min)})`).join('\n'):''].filter(Boolean).join('\n\n');
   return'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:(p.trk?'Randonnée : ':p.type==='pro'?'Shooting : ':'Photo perso : ')+p.name,dates:f(0)+'/'+f(p.dur||60),ctz:tzOf(p.lat,p.lng),location:p.lat.toFixed(6)+','+p.lng.toFixed(6),details:txt});
 }
+function ics(p){ /* fichier d’agenda standard : le téléphone propose dans quel agenda l’enregistrer */
+  const q=new URL(agenda(p)).searchParams,B=String.fromCharCode(92),N=String.fromCharCode(10),R=String.fromCharCode(13)+N,E=k=>q.get(k).split(B).join(B+B).replace(/[,;]/g,B+'$&').split(N).join(B+'n'),D=m=>new Date(m).toISOString().slice(0,19).replace(/[-:]/g,'')+'Z',t=epoch(p.date,p.min,tzOf(p.lat,p.lng));
+  return['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Celyan Memory//Reperage soleil//FR','BEGIN:VEVENT','UID:'+p.id+'-'+p.u+'@reperage-soleil','DTSTAMP:'+D(Date.now()),'DTSTART:'+D(t),'DTEND:'+D(t+(p.dur||60)*6e4),'SUMMARY:'+E('text'),'LOCATION:'+E('location'),'URL:'+(kom(p)||lien(p)),'DESCRIPTION:'+E('details'),'END:VEVENT','END:VCALENDAR'].map(l=>l.match(/.{1,45}/gu).join(R+' ')).join(R)+R;
+}
+function askDate(p){ /* la date se choisit au moment d’ajouter à l’agenda */
+  const d=document.createElement('dialog');d.innerHTML='<form><h2>Ajouter à mon agenda</h2><label>Jour<input type="date" required></label><label>Heure<input type="time" required></label><div class="acts"><a class="ag" href="#">Ouvrir mon agenda</a><a href="#" target="_blank" rel="noopener">Google Agenda</a><button type="button">Annuler</button></div></form>';
+  const[j,h]=d.querySelectorAll('input'),[a,g]=d.querySelectorAll('a');if(!p.nd)j.value=p.date;h.value=hm(p.min);
+  a.onclick=g.onclick=e=>{if(!d.firstChild.reportValidity())return e.preventDefault();p.date=j.value;p.min=tmin(h.value);p.nd=0;p.u=Date.now();
+    if(e.currentTarget===g)g.href=agenda(p);else{a.href=URL.createObjectURL(new Blob([ics(p)],{type:'text/calendar;charset=utf-8'}));if(!/iP(hone|ad|od)/.test(navigator.userAgent))a.download='agenda.ics'}
+    savePlaces();list();setTimeout(()=>d.close(),600)};
+  d.querySelector('button').onclick=()=>d.close();d.firstChild.onsubmit=e=>{e.preventDefault();a.click()};d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+}
 $('df').onsubmit=e=>{
   e.preventDefault();const name=$('fn').value.trim();if(!name)return $('fn').focus();
-  const[h,m]=$('fh').value.split(':');const v={name,type:ftype,date:$('fd').value,min:+h*60+ +m,note:$('fo').value.trim(),dur:fdur,plan:readPlan(),u:Date.now()};if(ftrk)v.trk=ftrk;
+  const[h,m]=$('fh').value.split(':');const v={name,type:ftype,date:$('fd').value,min:+h*60+ +m,note:$('fo').value.trim(),dur:fdur,plan:readPlan(),u:Date.now(),nd:0};if(ftrk)v.trk=ftrk;
   if(edit)Object.assign(edit,v);else{edit={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),lat:S.lat,lng:S.lng,...v};places.push(edit)}
   if(edit.lat===S.lat&&edit.lng===S.lng){S.name=name;cur=edit.id;S.date=edit.date;S.min=edit.min;$('bsave').textContent='Modifier'}
   savePlaces();saveView();list();drawPois();drawTrk();dirty=true;$('dlg').close();toast(`« ${name} » est enregistré.`);
@@ -439,16 +451,16 @@ function drawPois(){
   for(const p of places){if(p.id===cur||(S.filter&&p.type!==S.filter))continue;
     L.marker([p.lat,p.lng],{icon:pinIcon(COL[p.type]),alt:p.name}).bindTooltip(esc(p.name),{direction:'top',offset:[0,-26]}).on('click',()=>go(p)).addTo(poiLayer)}
 }
-function go(p){setPlay();S.date=p.date;S.min=p.min;setPoint(p.lat,p.lng,p.name,p.id);if(p.trk&&trkL.getLayers().length)map.fitBounds(trkL.getBounds(),{padding:[30,30]});else map.setView([p.lat,p.lng],Math.max(17,map.getZoom()));$('list').classList.remove('open');dirty=true}
+function go(p){setPlay();if(!p.nd){S.date=p.date;S.min=p.min}setPoint(p.lat,p.lng,p.name,p.id);if(p.trk&&trkL.getLayers().length)map.fitBounds(trkL.getBounds(),{padding:[30,30]});else map.setView([p.lat,p.lng],Math.max(17,map.getZoom()));$('list').classList.remove('open');dirty=true}
 function list(){
   seg($('flt'),'f',S.filter);const td=wall(Date.now(),S.tz).date;
   const l=places.filter(p=>!S.filter||p.type===S.filter).sort((a,b)=>{const x=a.date<td,y=b.date<td;return x-y||(x?-1:1)*((a.date+hm(a.min)).localeCompare(b.date+hm(b.min)))});
-  $('items').innerHTML=l.map(p=>`<div class="it" data-id="${esc(p.id)}"><button class="go"><span class="dot" style="background:${COL[p.type]}"></span><strong>${esc(p.name)}</strong><br><span class="mut">${p.type==='pro'?'Pro':'Perso'}, ${esc(frd(p.date,p.min))}${p.dur?'–'+hm((p.min+p.dur)%1440):''}${p.date<td?' (passé)':''}</span>${p.trk?`<br><span>${esc(trkTxt(p.trk))}</span>`:''}${p.note?`<p>${esc(p.note)}</p>`:''}${p.plan?.length?`<ul>${p.plan.map(x=>`<li><b>${hm(x.min)}</b> ${esc(x.t)} <small>${light(p,x.min)}</small></li>`).join('')}</ul>`:''}</button><div class="acts">${kom(p)?`<a class="ag" target="_blank" rel="noopener" href="${kom(p)}">Ouvrir dans Komoot</a>`:''}<a class="ag" target="_blank" rel="noopener" href="${esc(agenda(p))}">Google Agenda</a><a target="_blank" rel="noopener" href="${waze(p.lat,p.lng)}">${p.trk?'Aller au départ (Waze)':'Naviguer (Waze)'}</a><button class="mp">Voir sur la carte</button><button class="ed">Modifier</button><button class="of">${off[p.id]?'Carte téléchargée':'Télécharger la carte'}</button><button class="rm">Supprimer</button></div></div>`).join('')||`<p class="mut">${places.length?'Aucun lieu dans cette catégorie.':'Touchez la carte ou cherchez un endroit, puis « Enregistrer ». Le lieu apparaîtra ici avec sa date, son heure et sa note.'}</p>`;
+  $('items').innerHTML=l.map(p=>`<div class="it" data-id="${esc(p.id)}"><button class="go"><span class="dot" style="background:${COL[p.type]}"></span><strong>${esc(p.name)}</strong><br><span class="mut">${p.type==='pro'?'Pro':'Perso'}, ${p.nd?'date à choisir':esc(frd(p.date,p.min))+(p.dur?'–'+hm((p.min+p.dur)%1440):'')+(p.date<td?' (passé)':'')}</span>${p.trk?`<br><span>${esc(trkTxt(p.trk))}</span>`:''}${p.note?`<p>${esc(p.note)}</p>`:''}${p.plan?.length?`<ul>${p.plan.map(x=>`<li><b>${hm(x.min)}</b> ${esc(x.t)} <small>${light(p,x.min)}</small></li>`).join('')}</ul>`:''}</button><div class="acts">${kom(p)?`<a class="ag" target="_blank" rel="noopener" href="${kom(p)}">Ouvrir dans Komoot</a>`:''}<button class="ag cal">Ajouter à mon agenda</button><a target="_blank" rel="noopener" href="${waze(p.lat,p.lng)}">${p.trk?'Aller au départ (Waze)':'Naviguer (Waze)'}</a><button class="mp">Voir sur la carte</button><button class="ed">Modifier</button><button class="of">${off[p.id]?'Carte téléchargée':'Télécharger la carte'}</button><button class="rm">Supprimer</button></div></div>`).join('')||`<p class="mut">${places.length?'Aucun lieu dans cette catégorie.':'Touchez la carte ou cherchez un endroit, puis « Enregistrer ». Le lieu apparaîtra ici avec sa date, son heure et sa note.'}</p>`;
 }
 $('items').onclick=e=>{
   const id=e.target.closest('.it')?.dataset.id,p=places.find(x=>x.id===id);if(!p)return;
   if(e.target.closest('.go,.mp'))go(p);
-  if(e.target.closest('.ed'))openForm(p);
+  if(e.target.closest('.ed'))openForm(p);if(e.target.closest('.cal'))askDate(p);
   if(e.target.closest('.of'))saveMap(p);
   if(e.target.closest('.rm')){places=places.filter(x=>x!==p);if(cur===id){cur=null;$('bsave').textContent='Enregistrer';drawTrk()}savePlaces();list();drawPois();toast(`« ${p.name} » supprimé.`,'Annuler',()=>{places.push(p);savePlaces();list();drawPois()})}
 };
@@ -463,7 +475,7 @@ function home(o){
   const f=(ms-t.sunrise)/(t.sunset-t.sunrise),day=f>0&&f<1,a=Math.PI*(1-f),x=200+140*Math.cos(a),y=165-125*Math.sin(a);
   $('harc').innerHTML=`<path d="M60 165A140 125 0 0 1 340 165" fill="none" stroke="#ffb400" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round"/><path d="M0 166H400" stroke="#7f84b5" stroke-width="2"/>${day?`<path d="M200 165 ${200-(x-200)*.8} 192" stroke="#0e1030" stroke-width="9" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="17" fill="#ffb400"/>`:''}<circle cx="200" cy="138" r="7" fill="#fff"/><path d="M200 147v18" stroke="#fff" stroke-width="9" stroke-linecap="round"/>`;
   const n=places.length;$('hcount').textContent=n?`${n} lieu${n>1?'x':''} enregistré${n>1?'s':''}`:'Aucun lieu enregistré pour l’instant';
-  const k=w.date+hm(w.min),p=places.filter(p=>p.date+hm(p.min)>=k).sort((a,b)=>(a.date+hm(a.min)).localeCompare(b.date+hm(b.min)))[0];
+  const k=w.date+hm(w.min),p=places.filter(p=>!p.nd&&p.date+hm(p.min)>=k).sort((a,b)=>(a.date+hm(a.min)).localeCompare(b.date+hm(b.min)))[0];
   $('hnext').hidden=!p;if(p){$('hnext').innerHTML=`Prochain shooting<b>${esc(p.name)}</b>${esc(frd(p.date,p.min))}`;$('hnext').onclick=()=>{home(false);go(p)}}
 }
 const openNotes=()=>{home(false);list();$('list').classList.add('open')};
@@ -477,7 +489,7 @@ function merge(a){
   let n=0;if(!Array.isArray(a))throw 0;
   for(const p of a){if(p?.x){const i=places.findIndex(y=>y.id===p.id);if(i>=0&&places[i].u<=p.u){places.splice(i,1);n++}continue} /* note retirée */
     if(!p||!isFinite(p.lat)||!isFinite(p.lng)||Math.abs(p.lat)>90||Math.abs(p.lng)>180||!p.name||!/^\d{4}-\d\d-\d\d$/.test(p.date))continue;
-    const c={id:String(p.id),name:String(p.name).slice(0,80),type:p.type==='perso'?'perso':'pro',note:String(p.note||'').slice(0,2000),lat:+p.lat,lng:+p.lng,date:p.date,min:Math.min(1439,Math.max(0,p.min|0)),dur:Math.min(1440,Math.max(0,p.dur|0)),plan:(Array.isArray(p.plan)?p.plan:[]).slice(0,40).map(x=>({min:Math.min(1439,Math.max(0,x?.min|0)),t:String(x?.t||'').slice(0,80)})).filter(x=>x.t),u:+p.u||0};
+    const c={id:String(p.id),name:String(p.name).slice(0,80),type:p.type==='perso'?'perso':'pro',note:String(p.note||'').slice(0,2000),lat:+p.lat,lng:+p.lng,date:p.date,min:Math.min(1439,Math.max(0,p.min|0)),dur:Math.min(1440,Math.max(0,p.dur|0)),plan:(Array.isArray(p.plan)?p.plan:[]).slice(0,40).map(x=>({min:Math.min(1439,Math.max(0,x?.min|0)),t:String(x?.t||'').slice(0,80)})).filter(x=>x.t),u:+p.u||0};if(p.nd)c.nd=1;
     const t=p.trk;if(t&&/^[?-~]{4,6000}$/.test(t.l))c.trk={l:t.l,km:+t.km||0,up:t.up|0,dur:Math.max(5,t.dur|0)};
     const i=places.findIndex(x=>x.id===c.id);if(i<0){places.push(c);n++}else if(places[i].u<c.u){places[i]=c;n++}}
   savePlaces();list();drawPois();toast(n?'Vos notes sont à jour.':'Tout était déjà à jour.');
