@@ -462,7 +462,7 @@ $('items').onclick=e=>{
   if(e.target.closest('.go,.mp'))go(p);
   if(e.target.closest('.ed'))openForm(p);if(e.target.closest('.cal'))askDate(p);
   if(e.target.closest('.of'))saveMap(p);
-  if(e.target.closest('.rm')){places=places.filter(x=>x!==p);if(cur===id){cur=null;$('bsave').textContent='Enregistrer';drawTrk()}savePlaces();list();drawPois();toast(`« ${p.name} » supprimé.`,'Annuler',()=>{places.push(p);savePlaces();list();drawPois()})}
+  if(e.target.closest('.rm')){places=places.filter(x=>x!==p);if(cur===id){cur=null;$('bsave').textContent='Enregistrer';drawTrk()}savePlaces();list();drawPois();toast(`« ${p.name} » supprimé.`,'Annuler',()=>{p.u=Date.now();places.push(p);savePlaces();list();drawPois()})}
 };
 $('flt').onclick=e=>{const f=e.target.dataset.f;if(f!=null){S.filter=f;saveView();list();drawPois()}};
 $('bopen').onclick=()=>{list();$('list').classList.add('open')};$('bclose').onclick=()=>$('list').classList.remove('open');
@@ -502,7 +502,7 @@ $('bshare').onclick=async()=>{
 };
 $('bexp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(places,null,1)],{type:'application/json'}));a.download='mes-lieux-shooting.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 $('bimp').onclick=()=>$('fimp').click();
-$('fimp').onchange=async e=>{try{merge(JSON.parse(await e.target.files[0].text()))}catch{toast('Ce fichier n’est pas une sauvegarde de l’appli.')}e.target.value=''};
+$('fimp').onchange=async e=>{try{merge(JSON.parse(await e.target.files[0].text()).map(p=>places.some(z=>z.id===p.id)?p:{...p,u:Date.now()}))}catch{toast('Ce fichier n’est pas une sauvegarde de l’appli.')}e.target.value=''};
 function openLink(h){
   const n=h.match(/#(note|lieux)=([\w-]+)/);if(!n)return false;
   try{const x=dec(n[2]);if(n[1]==='lieux'){const a=h.endsWith('.a'),k=n[2].slice(-60);if(!a||store.get('rs.lien','')!==k)merge(x);if(a){store.set('rs.lien',k);$('list').classList.remove('open');home(true)}else openNotes();return true} /* .a : bouton de la page perso, importé une seule fois */
