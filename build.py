@@ -35,9 +35,13 @@ ecrire('manifest.webmanifest', json.dumps({
 ecrire('sw.js', '''const C='reperage-v1',F=['./','manifest.webmanifest','icon-192.png','icon-180.png','icon-512.png','logo.webp'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>e.waitUntil(clients.claim()));
-self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
+if(u.hostname==='data.geopf.fr'&&e.request.method==='GET'&&/^.(wmts|wfs)/.test(u.pathname)){e.respondWith(caches.open('reperage-cartes').then(c=>c.match(e.request.url,{ignoreVary:true})).then(r=>r||fetch(e.request)));return}
+if(e.request.method!=='GET'||u.origin!==location.origin)return;
 const k=e.request.mode==='navigate'?'./':e.request;
-e.respondWith(fetch(e.request).then(r=>{if(r.ok){const x=r.clone();caches.open(C).then(c=>c.put(k,x))}return r}).catch(()=>caches.match(k)))});
+const copie=()=>caches.match(k,{ignoreSearch:true});
+e.respondWith(new Promise((ok,ko)=>{const t=setTimeout(()=>copie().then(r=>r&&ok(r)),4000);
+fetch(e.request).then(r=>{clearTimeout(t);if(r.ok){const x=r.clone();caches.open(C).then(c=>c.put(k,x))}ok(r)}).catch(()=>{clearTimeout(t);copie().then(r=>r?ok(r):ko(Error('hors ligne')))})}))});
 ''')
 
 # Logo : pris sur le site de Célyan Memory Photography, sinon copie déjà en ligne
