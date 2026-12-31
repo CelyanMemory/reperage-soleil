@@ -56,8 +56,8 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .seg{display:flex;background:var(--soft);border-radius:12px;padding:3px}.seg button{flex:1;background:none;min-height:42px}
 .seg button[aria-pressed=true]{background:var(--bg);font-weight:700;box-shadow:0 1px 4px #0003}
 #items{flex:1;overflow:auto;margin:0 -14px;padding:0 14px}
-.it{border-bottom:1px solid var(--line);padding:4px 0 8px}
-.it .go{display:block;width:100%;text-align:left;background:none;padding:8px 0 4px;border-radius:0}
+.it{border-bottom:1px solid var(--line)}.det{padding:0 0 14px}.det .acts{margin-top:10px}
+.it .go{display:flex;align-items:center;width:100%;min-height:52px;text-align:left;background:none;padding:8px 6px 8px 0;border-radius:0}.it .go .dot{flex:none}.it .go strong{flex:1;min-width:0}.it .go::after{content:"";flex:none;width:9px;height:9px;margin:0 4px 4px 12px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg)}.it .go[aria-expanded=true]::after{transform:rotate(-135deg);margin-bottom:-4px}
 .it strong{font-size:17px;overflow-wrap:anywhere}.it p{margin:2px 0 0;white-space:pre-line;overflow-wrap:anywhere;font-size:15px}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}
 .acts{display:flex;gap:8px;flex-wrap:wrap}.acts button,.acts a{font-size:14px;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;background:var(--soft);color:inherit;text-decoration:none}
