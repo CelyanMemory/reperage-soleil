@@ -16,7 +16,7 @@ libs = '\n;'.join([
 ])
 css = re.sub(r'url\(images[^)]*\)', 'none', lire('node_modules/leaflet/dist/leaflet.css'))
 page = lire('src/index.html')
-for cle, val in (('LEAFLETCSS', css), ('STYLE', lire('src/style.css')), ('LIBS', libs), ('APP', lire('src/app.js').replace('/* ---------- démarrage', lire('src/plus.js') + lire('src/poses.js') + lire('src/sync.js') + '\n/* ---------- démarrage', 1))):
+for cle, val in (('LEAFLETCSS', css), ('STYLE', lire('src/style.css')), ('LIBS', libs), ('APP', lire('src/app.js').replace('/* ---------- démarrage', lire('src/plus.js') + lire('src/poses.js') + lire('src/sync.js') + lire('src/gemini.js') + '\n/* ---------- démarrage', 1))):
     assert page.count('/*' + cle + '*/') == 1, cle
     page = page.replace('/*' + cle + '*/', val)
 # Accès : le secret ACCES contient l'identifiant, le mot de passe et la clé d'accès aux données (une ligne chacun) ; la page est alors chiffrée
