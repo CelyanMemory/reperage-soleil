@@ -69,7 +69,7 @@ if(cle&&JETON){
     return rate}
   const heure=()=>new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
   let court=false,encore=false,vus='';
-  const trace=()=>JSON.stringify(places)+PZ.map(p=>p.id+sig(p)+p.g.byteLength).join();
+  const trace=()=>JSON.stringify(places)+(store.get('rs.gem',null)?.u||'')+PZ.map(p=>p.id+sig(p)+p.g.byteLength).join();
   async function sync(){
     if(court){encore=true;return}if($('dlg').open||$('pv')||idRun)return;
     if(!navigator.onLine)return dire('Hors connexion. Tout sera envoyé plus tard.');
@@ -79,8 +79,8 @@ if(cle&&JETON){
       for(let k=0;;k++){
         const debut=trace();posesLocales();const r=await req('etat');let R={n:{},p:{}},sha;
         if(r.ok){const j=await r.json();sha=j.sha;const c=j.content?un64(j.content):await(await req('etat',{},true)).arrayBuffer();R=JSON.parse(new TextDecoder().decode(await clair(c)))}
-        const a=notes(R.n),b=await posesEnvoi(R.p);
-        if(a||b){const w=await envoi('etat',await chiffre(new TextEncoder().encode(JSON.stringify(R))),sha);if(!w.ok){if(k<5){await new Promise(z=>setTimeout(z,400+Math.random()*900));continue}throw Object.assign(Error('conflit'),{s:409})}}
+        const a=notes(R.n),b=await posesEnvoi(R.p),g=gemSync(R);
+        if(a||b||g){const w=await envoi('etat',await chiffre(new TextEncoder().encode(JSON.stringify(R))),sha);if(!w.ok){if(k<5){await new Promise(z=>setTimeout(z,400+Math.random()*900));continue}throw Object.assign(Error('conflit'),{s:409})}}
         B.n=Object.fromEntries(Object.entries(R.n).filter(([,x])=>!x.x).map(([id,x])=>[id,x.u]));garder();
         const rate=await posesRecues(R.p);if(debut!==trace())encore=k<5;vus=trace();enAttente=false;
         dire(rate?'Quelques photos n’ont pas pu être reçues.':`Notes et poses en ligne, à jour à ${heure()}`);break}
